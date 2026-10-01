@@ -72,8 +72,9 @@ enum LayoutRules {
                 && !exceptions.contains(w) && !exceptions.contains(o)
         }
         // «СДФГВУюьв» → «CLAUDE.md»: в русской раскладке точка — это «ю», `@` — это `"`, поэтому в кириллице
-        // имя файла и почта — одно слово.
-        if to == "en", isFileName(other) || isEmail(other), !isWord(word, lang: from),
+        // имя файла и почта — одно слово. Термины с цифрами («у2у» → «e2e») — только по списку: проверщик пропускает любое слово с цифрой.
+        if to == "en", isFileName(other) || isEmail(other) || other.contains(where: \.isNumber) && knownWords[to]?.contains(other.lowercased()) == true,
+           !isWord(word, lang: from),
            !exceptions.contains(word.lowercased()), !exceptions.contains(other.lowercased()) {
             return true
         }
@@ -124,6 +125,14 @@ enum LayoutRules {
     ]
 
     static func isWord(_ text: String, lang: String) -> Bool {
+        // «хмммм», «дааааа»: растянутое слово — три и больше одинаковых букв подряд сжимаем до двух и до одной.
+        // Сам растянутый вариант проверщику не даём: он пропускает «vvvvvv».
+        if text.range(of: stretched, options: .regularExpression) != nil {
+            return ["$1$1", "$1"].contains {
+                let short = text.replacingOccurrences(of: stretched, with: $0, options: .regularExpression)
+                return short.count >= 2 && isWord(short, lang: lang)
+            }
+        }
         // Проверщик пропускает всё капсом («GHBDTN»), поэтому проверяем в нижнем регистре.
         let word = text == text.uppercased() ? text.lowercased() : text
         let lower = word.lowercased()
@@ -134,6 +143,8 @@ enum LayoutRules {
         return NSSpellChecker.shared.checkSpelling(of: word, startingAt: 0, language: lang, wrap: false,
                                                    inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
     }
+
+    private static let stretched = #"(\p{L})\1{2,}"#
 
     /// «привет,» → «привет»: знаки по краям — не часть слова.
     static func core(_ text: String) -> String {
@@ -170,10 +181,10 @@ enum LayoutRules {
     // ponytail: короткие слова и термины — ручные списки; расширять, когда что-то конкретное не переключается.
     private static let shortWords: [String: Set<String>] = [
         "ru": ["не", "на", "то", "по", "но", "за", "из", "от", "до", "он", "же", "мы", "вы", "ты", "да", "ну", "уж", "ок",
-               "ли", "бы", "её", "их", "ей", "им", "ко", "со", "во", "об", "че"],
+               "ли", "бы", "её", "их", "ей", "им", "ко", "со", "во", "об", "че", "хм"],
         "en": ["to", "of", "in", "it", "is", "be", "as", "at", "so", "we", "he", "by", "or", "on", "do", "if", "me",
                "my", "up", "an", "go", "no", "us", "am", "hi", "ok",
-               "cd", "ls", "rm", "mv", "cp", "ps", "pr"], // команды терминала: «св ..» → «cd ..», «зк» → «pr»
+               "cd", "ls", "rm", "mv", "cp", "ps", "pr", "ci"], // команды терминала: «св ..» → «cd ..», «зк» → «pr», «СШ» → «CI»
     ]
 
     /// Слова, которых нет в системном словаре, но которые печатают постоянно.
@@ -183,9 +194,9 @@ enum LayoutRules {
             api async await bash brew cli config css csv curl docker env git github gitlab grep html http https ios
             json jwt kubectl localhost macos nginx npm npx pnpm postgres regex repo sdk sql ssh sudo swift swiftui
             tmux url utf vscode xcode yaml yml zsh claude cursor typescript javascript nodejs frontend backend
-            pwd mkdir rmdir chmod chown pip vercel mvp vps ashekey
+            pwd mkdir rmdir chmod chown pip vercel mvp vps ashekey worktree e2e k8s i18n b2b b2c
             """.split(whereSeparator: \.isWhitespace).map(String.init)),
-        "ru": ["баг", "баги", "бэкенд", "фронтенд", "коммит", "пуш", "мерж", "деплой", "релиз", "линтер", "кэш", "аха"],
+        "ru": ["баг", "баги", "бэкенд", "фронтенд", "коммит", "пуш", "мерж", "деплой", "релиз", "линтер", "кэш", "аха", "пон", "хмм"],
     ]
 }
 
@@ -361,6 +372,7 @@ func layoutSelfTest() {
     check("cd ", "cd ")
     precondition(toEn("vercel") && !toRu("vercel"))                         // муксуд → vercel
     precondition(toEn("pr") && toEn("PR") && !toRu("pr"))                    // зк → pr
+    precondition(toEn("CI") && toEn("ci") && !toRu("ci"))                    // СШ → CI
     precondition(toEn("mvp") && !toRu("mvp"))                               // ьмз → mvp
     precondition(toEn("vps") && toEn("VPS") && !toRu("vps"))                  // МЗЫ → VPS
     check("f[f ", "аха ")
@@ -369,7 +381,16 @@ func layoutSelfTest() {
     precondition(toEn("nurekeashekei@gmail.com") && toEn("a.b-c@mail.co.uk"))  // тгкулуфырулуш"пьфшдюсщь → почта
     precondition(!toEn("a@b") && !toEn("@gmail.com") && !toEn("a@@b.com"))
     precondition(toEn("ashekey") && !toRu("ashekey"))                        // фырулун → ashekey
+    precondition(toEn("worktree") && !toRu("worktree"))                      // цщклекуу → worktree
+    precondition(toEn("e2e") && toEn("E2E") && toEn("k8s") && toEn("b2c") && !toRu("e2e")) // у2у → e2e, и2с → b2c
+    check("e2e ", "e2e ")
+    precondition(!toEn("e1a") && !toEn("x7q"))                               // у1ф — не термин
     check("jr ", "ок ")
+    check("gjy ", "пон ")
+    check("[vv ", "хмм ")
+    check("[vvvvvv ", "хмммммм ")                        // растянутое: «хмммммм» → «хмм»
+    check("lfffff ", "дааааа ")
+    check("nooooo ", "nooooo ")
     for (number, expected) in [("9.5", "9.5"), ("164.834", "164.834"), ("1.2.3", "1.2.3"), ("9.", nil), (".5", nil)] {
         var typing = Typing()
         keys(number).forEach { typing.letter($0) }
@@ -378,7 +399,7 @@ func layoutSelfTest() {
     }
     precondition(!toEn("gk.c") && !toEn("foo.bar"))                          // «плюс», неизвестное расширение
     for word in ["api", "npm", "git", "json", "swift", "zsh", "kubectl", "claude", "cursor",
-                 "cd", "ls", "rm", "mv", "cp", "ps", "pwd", "mkdir", "rmdir", "chmod", "chown", "pip", "vercel", "pr", "mvp", "vps", "ashekey"] {
+                 "cd", "ls", "rm", "mv", "cp", "ps", "pwd", "mkdir", "rmdir", "chmod", "chown", "pip", "vercel", "pr", "ci", "mvp", "vps", "ashekey", "worktree", "e2e", "k8s", "i18n", "b2b", "b2c"] {
         precondition(!LayoutRules.isWord(ru.translate(keys(word)), lang: "ru"), "\(word) перекрывает русское слово")
     }
 }

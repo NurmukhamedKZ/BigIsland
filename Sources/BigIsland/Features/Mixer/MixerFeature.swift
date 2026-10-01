@@ -3,6 +3,7 @@ import CoreAudio
 import SwiftUI
 
 /// Микшер: все приложения, которые сейчас играют звук, и у каждого своя громкость и mute.
+/// Громкость 0–200%: выше 100% просто усиление, громкие места HAL обрежет (клиппинг).
 /// Core Audio process taps (macOS 14.4+): пока громкость приложения не 100% или оно выключено, его звук
 /// перехватывается (`mutedWhenTapped` — оригинал глохнет) и заново играется в текущий выход с нашим усилением.
 /// На 100% без mute тапа нет вообще — ноль накладных расходов. Нужно разрешение «Запись системного звука».
@@ -350,7 +351,8 @@ struct MixerView: View {
             }
             .buttonStyle(PressStyle())
             Slider(value: Binding(get: { Double(setting.volume) },
-                                  set: { feature.setVolume(Float($0), for: app.id) }), in: 0...1)
+                                  // 100% теперь в середине — прилипаем к нему, чтобы тап снимался.
+                                  set: { feature.setVolume(abs($0 - 1) < 0.04 ? 1 : Float($0), for: app.id) }), in: 0...2)
                 .controlSize(.small)
                 .tint(Theme.accent)
                 .disabled(setting.muted)
