@@ -11,12 +11,12 @@ User priorities, in order: **speed, smoothness, easy to add/remove features.**
 ## Build & run
 
 ```sh
-pkill -x BigIsland; ./build.sh && open build/BigIsland.app
+./build.sh
 ```
 
-- `build.sh` = `swift build -c release` + hand-made `.app` bundle (`Info.plist` with `LSUIElement`, `NS*FolderUsageDescription`) + ad-hoc `codesign` with a designated requirement on the bundle id (so the TCC folder permission survives rebuilds).
+- `build.sh` = `swift build -c release` + hand-made `.app` bundle (`Info.plist` with `LSUIElement`, `NS*FolderUsageDescription`) + ad-hoc `codesign` with a designated requirement on the bundle id (so the TCC folder permission survives rebuilds), then always replaces `/Applications/BigIsland.app` and launches it. Never run `build/BigIsland.app` directly: the login item points to `/Applications`, and a stale copy there came back after an OS update.
 - Only Command Line Tools are installed (`xcodebuild` is unavailable) — don't suggest Xcode-only steps.
-- No XCTest/Testing without Xcode. Logic checks live in `selfTest()` (in `PomodoroFeature.swift`), run with `swift run BigIsland --selftest`.
+- No XCTest/Testing without Xcode. Logic checks live in `selfTest()` (in `PomodoroFeature.swift`), run with `swift run BigIsland --selftest --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk` (CLT 27 lacks the `SwiftUIMacros` plugin that SDK 27's `@State` needs, so `build.sh` builds against SDK 26 too).
 - Verify UI visually: `screencapture -x -R x,y,w,h out.png` of the notch area. Main screen is 1710×1107 pt, notch centered at x=855. Synthetic hover needs posting a `CGEvent` `.mouseMoved` (a small swiftc helper); the user may be moving the real mouse at the same time, so a failed hover capture is not necessarily a bug — retry. Synthetic clicks need ~50–80 ms between mouseDown and mouseUp, otherwise SwiftUI buttons highlight but don't fire.
 - Pomodoro history is the user's real data (`~/Library/Application Support/BigIsland/pomodoro.json`). If a test adds study time, quit the app, remove it from the JSON, relaunch.
 

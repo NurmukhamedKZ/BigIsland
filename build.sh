@@ -1,10 +1,12 @@
 #!/bin/zsh
-# Собирает build/BigIsland.app. Запуск: ./build.sh && open build/BigIsland.app
-# Установка в /Applications (+ автозапуск при входе): ./build.sh --install
+# Собирает build/BigIsland.app, ставит в /Applications и запускает оттуда: ./build.sh
+# Всегда ставим в /Applications: автозапуск смотрит туда, и копия не должна устаревать.
 set -e
 cd "$(dirname "$0")"
 
-swift build -c release
+# В Command Line Tools 27 нет плагина SwiftUIMacros, а в SDK 27 @State — макрос: собираем против SDK 26, пока он установлен.
+SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+if [[ -d $SDK ]]; then swift build -c release --sdk $SDK; else swift build -c release; fi
 
 APP=build/BigIsland.app
 rm -rf "$APP"
@@ -32,12 +34,9 @@ EOF
 
 # Требование по bundle id, а не по хэшу: macOS не будет заново спрашивать доступ к папкам после каждой пересборки.
 codesign --force --sign - --identifier com.nurma.bigisland -r='designated => identifier "com.nurma.bigisland"' "$APP"
-echo "Готово: $APP"
 
-if [[ "$1" == "--install" ]]; then
-    pkill -x BigIsland || true
-    rm -rf /Applications/BigIsland.app
-    cp -R "$APP" /Applications/
-    open /Applications/BigIsland.app
-    echo "Установлено: /Applications/BigIsland.app"
-fi
+pkill -x BigIsland || true
+rm -rf /Applications/BigIsland.app
+cp -R "$APP" /Applications/
+open /Applications/BigIsland.app
+echo "Установлено и запущено: /Applications/BigIsland.app"
