@@ -34,6 +34,18 @@ struct IslandView: View {
             HStack(spacing: 6) {
                 menuButton
                 Spacer(minLength: model.notch.width + 20) // центр занят камерой
+                ForEach(model.features, id: \.id) { feature in
+                    if let status = feature.headerView() {
+                        // Клик по статусу открывает вкладку этой фичи.
+                        Button {
+                            withAnimation(Self.spring) {
+                                model.selectedFeatureID = feature.id
+                                model.menuOpen = false
+                            }
+                        } label: { status }
+                        .buttonStyle(PressStyle())
+                    }
+                }
                 Button { NSApp.terminate(nil) } label: {
                     Image(systemName: "power").font(.system(size: 12))
                         .foregroundStyle(Theme.muted)

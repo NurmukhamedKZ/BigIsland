@@ -14,8 +14,11 @@ protocol IslandFeature: AnyObject {
     func start()
     func stop()
     func makeView() -> AnyView
+    /// Компактный статус в шапке острова (слева от кнопки выхода), виден на любой вкладке.
+    func headerView() -> AnyView?
 }
 
 extension IslandFeature {
     var contentHeight: CGFloat { 150 }
+    func headerView() -> AnyView? { nil }
 }

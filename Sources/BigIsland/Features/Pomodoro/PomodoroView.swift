@@ -93,11 +93,37 @@ private struct TimerPanel: View {
         }
     }
 
-    private func clock(_ seconds: TimeInterval) -> String {
-        let s = Int(seconds)
-        return s >= 3600
-            ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-            : String(format: "%02d:%02d", s / 60, s % 60)
+}
+
+private func clock(_ seconds: TimeInterval) -> String {
+    let s = Int(seconds)
+    return s >= 3600
+        ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        : String(format: "%02d:%02d", s / 60, s % 60)
+}
+
+// MARK: - Статус в шапке острова
+
+/// Режим и время текущей фазы — видно на любой вкладке. В простое пусто.
+struct PomodoroBadge: View {
+    @ObservedObject var feature: PomodoroFeature
+
+    var body: some View {
+        let session = feature.session
+        if session.phase != .idle {
+            let study = session.phase == .study
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                HStack(spacing: 4) {
+                    Image(systemName: study ? "book.fill" : "cup.and.saucer.fill").font(.system(size: 10))
+                    Text(study ? "Учёба" : "Отдых")
+                    Text(clock(context.date.timeIntervalSince(session.phaseStart))).monospacedDigit()
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(-0.12)
+                .foregroundStyle(study ? studyColor : restColor)
+                .fixedSize()
+            }
+        }
     }
 }
 

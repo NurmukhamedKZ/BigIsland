@@ -71,6 +71,7 @@ final class PomodoroFeature: ObservableObject, IslandFeature {
     func stop() { flush() }
 
     func makeView() -> AnyView { AnyView(PomodoroView(feature: self)) }
+    func headerView() -> AnyView? { AnyView(PomodoroBadge(feature: self)) }
 
     // MARK: - Действия
 
