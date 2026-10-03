@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LayoutFeature(),
         AwakeFeature(),
         MixerFeature(),
+        GesturesFeature(),
     ]
 
     private var islands: [IslandController] = []

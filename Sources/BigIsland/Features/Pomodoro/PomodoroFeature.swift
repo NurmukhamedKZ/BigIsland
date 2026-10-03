@@ -218,5 +218,6 @@ func selfTest() {
     precondition(SpeechFeature.envValue("OPENROUTER_API_KEY", in: env) == "sk-test")
     precondition(SpeechFeature.envValue("OPENROUTER_API_KEY", in: "OPENROUTER_API_KEY=\n") == nil)
     MainActor.assumeIsolated { layoutSelfTest() }
+    gesturesSelfTest()
     print("selftest ok")
 }
