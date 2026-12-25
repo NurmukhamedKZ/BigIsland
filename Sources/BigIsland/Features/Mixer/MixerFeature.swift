@@ -302,65 +302,68 @@ struct MixerView: View {
     @ObservedObject var feature: MixerFeature
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if feature.apps.isEmpty {
                 Text("Сейчас ничего не играет")
-                    .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
                 Text("Здесь появятся приложения со звуком: браузер, музыка, звонки. У каждого — своя громкость.")
-                    .font(.system(size: 12)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
+                    .caption()
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 0) {
                         ForEach(feature.apps) { row($0) }
                     }
                 }
+                // Список по содержимому, прокрутка — только когда не влезает.
+                .frame(maxHeight: CGFloat(feature.apps.count) * Self.rowHeight)
             }
             if let error = feature.error {
                 Text(error)
-                    .font(.system(size: 12)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
+                    .caption()
                     .textSelection(.enabled)
                     .lineLimit(2)
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { feature.setVisible(true) }
         .onDisappear { feature.setVisible(false) }
     }
 
+    private static let rowHeight: CGFloat = 44
+
     private func row(_ app: MixerFeature.App) -> some View {
         let setting = feature.settings[app.id] ?? MixerFeature.Setting()
-        return HStack(spacing: 10) {
+        return HStack(spacing: 12) {
             Image(nsImage: app.icon)
                 .resizable()
                 .frame(width: 20, height: 20)
                 .opacity(app.playing ? 1 : 0.5)
-            Text(app.name)
-                .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(app.playing ? Theme.text : Theme.faint)
-                .lineLimit(1)
-                .frame(width: 80, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(app.name)
+                    .font(.system(size: 13))
+                    .foregroundStyle(app.playing ? Theme.text : Theme.muted)
+                    .lineLimit(1)
+                // 100% в середине — прилипаем к нему, чтобы тап снимался.
+                VolumeSlider(value: setting.volume) { feature.setVolume(abs($0 - 1) < 0.04 ? 1 : $0, for: app.id) }
+                    .disabled(setting.muted)
+                    .opacity(setting.muted ? 0.35 : 1)
+                    .accessibilityLabel("Громкость \(app.name)")
+            }
+            Text("\(Int((setting.volume * 100).rounded()))%")
+                .font(.system(size: 15, design: .monospaced))
+                .foregroundStyle(setting.muted ? Theme.muted : Theme.text)
+                .fixedSize()
+                .frame(width: 52, alignment: .trailing)
             Button { feature.toggleMute(app.id) } label: {
                 Image(systemName: setting.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(setting.muted ? Theme.faint : Theme.accent)
-                    .frame(width: 22, height: 22)
             }
-            .buttonStyle(PressStyle())
-            // 100% в середине — прилипаем к нему, чтобы тап снимался.
-            VolumeSlider(value: setting.volume) { feature.setVolume(abs($0 - 1) < 0.04 ? 1 : $0, for: app.id) }
-                .disabled(setting.muted)
-                .opacity(setting.muted ? 0.35 : 1)
-                .accessibilityLabel("Громкость \(app.name)")
-            Text("\(Int((setting.volume * 100).rounded()))%")
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(Theme.muted)
-                .frame(width: 36, alignment: .trailing)
+            .buttonStyle(RoundButtonStyle(size: 28))
+            .accessibilityLabel(setting.muted ? "Включить звук" : "Выключить звук")
         }
-        .frame(height: 26)
+        .frame(height: Self.rowHeight - 1)
+        .listRow()
+        .frame(height: Self.rowHeight)
     }
 }
 
@@ -386,7 +389,7 @@ private struct VolumeSlider: View {
                 set(2 * Float(min(max(($0.location.x - knob / 2) / travel, 0), 1)))
             })
         }
-        .frame(height: 22)
+        .frame(height: 18)
         .accessibilityElement()
         .accessibilityValue("\(Int((value * 100).rounded()))%")
         .accessibilityAdjustableAction { set(min(max(value + ($0 == .increment ? 0.1 : -0.1), 0), 2)) }

@@ -19,6 +19,12 @@ struct IslandView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        // Пятна лежат на месте всего раскрытого острова: форма их открывает, а не тянет за собой.
+        .background(alignment: .top) {
+            haze
+                .opacity(model.isExpanded ? 1 : 0)
+                .animation(.easeIn(duration: 0.15), value: model.isExpanded)
+        }
         .background(.black)
         // Контент не вылезает за остров, пока тот растёт.
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous))
@@ -27,6 +33,20 @@ struct IslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(Self.spring, value: model.isExpanded)
         .environment(\.colorScheme, .dark)
+    }
+
+    /// Фон телефона под вырезом: у камеры чистый чёрный, ниже пятна проступают постепенно.
+    private var haze: some View {
+        VStack(spacing: 0) {
+            Color.black.frame(height: model.notch.height)
+            Haze()
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 40)
+                }
+                .clipped()
+        }
+        .frame(width: model.expandedSize.width, height: model.expandedSize.height)
     }
 
     private var expanded: some View {
@@ -43,10 +63,10 @@ struct IslandView: View {
                 // Кнопки выхода здесь нет: выход — удержание в настройках «Фокуса» (или Force Quit).
             }
             .frame(height: model.notch.height)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 24)
 
             model.selectedFeature?.makeView()
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 24)
                 .padding(.top, 6)
                 .padding(.bottom, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,26 +77,22 @@ struct IslandView: View {
         .foregroundStyle(Theme.text)
     }
 
-    /// Вкладки «пузырём» внизу острова.
+    /// Вкладки: капсула с сегментами, выбранный — приподнят.
     private var tabBar: some View {
         HStack(spacing: 2) {
             ForEach(model.features, id: \.id) { feature in
                 let selected = feature.id == model.selectedFeature?.id
                 Button { select(feature) } label: {
                     Label(feature.title, systemImage: feature.icon)
-                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                        .tracking(-0.12)
-                        .foregroundStyle(selected ? Theme.onAccent : Theme.muted)
-                        .padding(.horizontal, 12)
-                        .frame(height: 26)
-                        .background(Capsule().fill(selected ? Theme.accent : .clear))
+                        .padding(.horizontal, 16)
+                        .frame(height: 28)
+                        .segment(selected)
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .surface(Capsule())
+        .segmented()
     }
 
     private func select(_ feature: any IslandFeature) {

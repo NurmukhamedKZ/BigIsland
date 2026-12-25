@@ -117,37 +117,42 @@ struct AwakeView: View {
     @ObservedObject var feature: AwakeFeature
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(feature.isOn ? feature.until.map { "Mac не уснёт до \($0.formatted(date: .omitted, time: .shortened))" } ?? "Mac не уснёт" : "Обычный сон")
-                .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                .foregroundStyle(feature.isOn ? Theme.accent : Theme.muted)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(feature.isOn ? feature.until.map { "Mac не уснёт до \($0.formatted(date: .omitted, time: .shortened))" } ?? "Mac не уснёт" : "Обычный сон")
+                    .font(.system(size: 13))
+                    .foregroundStyle(feature.isOn ? Theme.text : Theme.muted)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                toggle
+            }
+            .frame(minHeight: 24)
             // Ошибка вместо описания, а не под ним: высота карточки не растёт.
             Text(feature.error ?? "Даже с закрытой крышкой, можно убрать в сумку. Экран гаснет, всё остальное работает.")
-                .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(Theme.muted)
+                .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
                 .lineLimit(2)
-            Spacer(minLength: 0)
-            HStack(spacing: 2) {
-                PillButton(title: feature.isOn ? "Выключить" : "Не спать", icon: feature.isOn ? "moon.fill" : "cup.and.saucer.fill",
-                           primary: !feature.isOn, action: feature.toggle)
-                    .disabled(feature.busy)
-                    .fixedSize()
-                Spacer(minLength: 4)
+            HStack(spacing: 6) {
                 ForEach([0, 1, 2, 4, 8], id: \.self) { h in
-                    Button { feature.hours = h } label: {
-                        Text(h == 0 ? "∞" : "\(h) ч")
-                            .font(.system(size: 12, weight: feature.hours == h ? .semibold : .regular)).tracking(-0.12)
-                            .foregroundStyle(feature.hours == h ? Theme.accent : Theme.muted)
-                            .fixedSize()
-                            .frame(minWidth: 18)
-                            .padding(.horizontal, 4).padding(.vertical, 4)
-                            .background(Capsule().fill(feature.hours == h ? Theme.line : .clear))
-                    }
-                    .buttonStyle(PressStyle())
+                    Button(h == 0 ? "∞" : "\(h) ч") { feature.hours = h }
+                        .buttonStyle(ChipStyle(selected: feature.hours == h, wide: true))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var toggle: some View {
+        if feature.isOn {
+            Button("Выключить", action: feature.toggle)
+                .buttonStyle(QuietButtonStyle(height: 24, wide: false))
+                .disabled(feature.busy)
+        } else {
+            Button("Не спать", action: feature.toggle)
+                .buttonStyle(PrimaryButtonStyle(height: 24, wide: false))
+                .disabled(feature.busy)
+        }
     }
 }

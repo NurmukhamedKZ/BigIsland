@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FocusFeature(),
         ScreenshotsFeature(),
         CardsTab(id: "tools", title: "Инструменты", icon: "wrench.and.screwdriver", .horizontal, [
-            [TypeClipFeature(), MixerFeature()],
+            [TypeClipFeature()], [MixerFeature()],
         ]),
         CardsTab(id: "settings", title: "Настройки", icon: "gearshape", .vertical, [
             [LayoutFeature(), AwakeFeature()],

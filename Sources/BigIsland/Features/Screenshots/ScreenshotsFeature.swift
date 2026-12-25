@@ -154,15 +154,13 @@ struct ScreenshotsView: View {
     @ObservedObject var feature: ScreenshotsFeature
 
     var body: some View {
-        let card = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-        Group {
+        VStack(alignment: .leading, spacing: 12) {
             if feature.shots.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "camera.viewfinder").font(.system(size: 22)).foregroundStyle(Theme.accent)
-                    Text("Сделай скриншот, и он появится здесь")
-                        .font(.system(size: 14)).tracking(-0.224)
-                        .foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Пока пусто").font(.system(size: 15))
+                    Text("Сделай скриншот, и он появится здесь.").caption()
                 }
+                .card()
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHGrid(rows: [GridItem(.fixed(130), spacing: 8), GridItem(.fixed(130))], spacing: 8) {
@@ -170,14 +168,14 @@ struct ScreenshotsView: View {
                             ShotCell(shot: shot) { feature.remove(shot) }
                         }
                     }
-                    // Отступы внутри прокрутки: превью уезжают под край карточки, и есть место под увеличение.
-                    .padding(.horizontal, 10).padding(.vertical, 9)
+                    // Место под увеличение при наведении.
+                    .padding(.horizontal, 4).padding(.vertical, 4)
                 }
+                .padding(.horizontal, -4)
+                .frame(height: 276)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(card)
-        .surface(card)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -187,12 +185,12 @@ private struct ShotCell: View {
     @State private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         Image(nsImage: shot.thumbnail)
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: 180, height: 130)
-            .background(Theme.line)
+            .background(Theme.surface)
             .clipShape(shape)
             .overlay(shape.strokeBorder(hovered ? Theme.accent : Theme.line, lineWidth: hovered ? 2 : 1))
             .scaleEffect(hovered ? 1.03 : 1)

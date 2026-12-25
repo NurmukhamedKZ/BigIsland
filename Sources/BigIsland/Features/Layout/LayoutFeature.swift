@@ -253,59 +253,64 @@ struct LayoutView: View {
     @ObservedObject var feature: LayoutFeature
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // Без доступа статус длинный: обе кнопки уезжают в нижнюю строку, где чипов всё равно нет.
+        let needsAccess = feature.enabled && !feature.hasAccess
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(status)
-                    .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                    .foregroundStyle(feature.enabled && feature.hasAccess ? Theme.accent : Theme.muted)
+                    .font(.system(size: 13))
+                    .foregroundStyle(feature.enabled && feature.hasAccess ? Theme.text : Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
+                if !needsAccess { toggle }
+            }
+            .frame(minHeight: 24)
+            // Две строки всегда: высота карточки не прыгает после первой замены.
+            Text("Двойной ⌥ переводит последнее слово.\n"
+                 + (feature.lastFix.map { "Последняя замена: \($0)" } ?? "Набрал «ghbdtn», станет «привет»."))
+                .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                .lineLimit(2)
+            HStack(spacing: 8) {
+                if needsAccess {
+                    Button("Дать доступ", action: feature.openAccessSettings)
+                        .buttonStyle(PrimaryButtonStyle(height: 24, wide: false))
+                    toggle
+                }
+                if feature.hasAccess && !feature.frontApp.isEmpty { codeModeChip }
                 if feature.hasAccess && !feature.exceptions.isEmpty {
+                    Spacer(minLength: 0)
                     // Стирает без подтверждения — поэтому с полной подписью, не значком.
                     Button(action: feature.clearExceptions) {
                         Text("Сбросить исключения (\(feature.exceptions.count))")
-                            .font(.system(size: 12)).tracking(-0.12)
-                            .foregroundStyle(Theme.muted)
-                            .lineLimit(1)
+                            .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                            .fixedSize()
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            // Две строки всегда: высота карточки не прыгает после первой замены.
-            Text("Двойной ⌥ переводит последнее слово.\n"
-                 + (feature.lastFix.map { "Последняя замена: \($0)" } ?? "Набрал «ghbdtn», станет «привет»."))
-                .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(Theme.muted)
-                .lineLimit(2)
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if feature.enabled && !feature.hasAccess {
-                    PillButton(title: "Дать доступ", icon: "lock.open", primary: true, action: feature.openAccessSettings)
-                }
-                PillButton(title: feature.enabled ? "Выключить" : "Включить", icon: "power",
-                           primary: !feature.enabled, action: feature.toggle)
-                    .fixedSize()
-                if feature.hasAccess && !feature.frontApp.isEmpty { codeModeChip }
-            }
+            .frame(minHeight: 24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var toggle: some View {
+        if feature.enabled {
+            Button("Выключить", action: feature.toggle)
+                .buttonStyle(QuietButtonStyle(height: 24, wide: false))
+        } else {
+            Button("Включить", action: feature.toggle)
+                .buttonStyle(PrimaryButtonStyle(height: 24, wide: false))
+        }
     }
 
     /// Клик — включить или выключить режим кода для приложения, что сейчас впереди.
     private var codeModeChip: some View {
         let on = feature.codeMode
-        return Button(action: feature.toggleCodeMode) {
-            HStack(spacing: 4) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 10))
-                Text("Код: \(feature.frontApp)").font(.system(size: 12)).tracking(-0.12).lineLimit(1)
-            }
-            .foregroundStyle(on ? Theme.text : Theme.muted)
-            .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(Capsule().fill(on ? Theme.line : .clear))
-            .overlay(Capsule().strokeBorder(on ? .clear : Theme.line, lineWidth: 1))
-        }
-        .buttonStyle(PressStyle())
-        .help("Режим кода: латиница, похожая на код, не превращается в русский")
-        .accessibilityAddTraits(on ? .isSelected : [])
+        return Button("Код: \(feature.frontApp)", action: feature.toggleCodeMode)
+            .buttonStyle(ChipStyle(selected: on))
+            .help("Режим кода: латиница, похожая на код, не превращается в русский")
+            .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var status: String {

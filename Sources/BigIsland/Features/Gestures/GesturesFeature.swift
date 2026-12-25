@@ -247,20 +247,17 @@ struct GesturesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Text(feature.hasAccess ? "Касание тачпада" : "Нужен «Универсальный доступ»")
-                    .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                    .foregroundStyle(feature.hasAccess ? Theme.accent : Theme.muted)
+                    .font(.system(size: 13))
+                    .foregroundStyle(feature.hasAccess ? Theme.text : Theme.muted)
                 Spacer(minLength: 0)
                 if let last = feature.lastTap {
-                    Text("Последнее: \(Self.name(last))")
-                        .font(.system(size: 12)).tracking(-0.12)
-                        .foregroundStyle(Theme.muted)
+                    Text("Последнее: \(Self.name(last))").caption()
                 }
             }
             ForEach(GesturesFeature.fingerCounts, id: \.self) { row($0) }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onDisappear(perform: feature.stopRecording)
@@ -270,47 +267,39 @@ struct GesturesView: View {
         let current = kind(fingers)
         return HStack(spacing: 4) {
             Text(Self.name(fingers))
-                .font(.system(size: 12)).tracking(-0.12)
+                .font(.system(size: 13))
                 .foregroundStyle(Theme.text)
-                .frame(width: 70, alignment: .leading)
+                .frame(width: 74, alignment: .leading)
             ForEach(Kind.allCases, id: \.self) { kind in
-                Button { select(kind, for: fingers) } label: {
-                    Text(kind.rawValue)
-                        .font(.system(size: 12, weight: kind == current ? .semibold : .regular)).tracking(-0.12)
-                        .foregroundStyle(kind == current ? Theme.accent : Theme.muted)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Capsule().fill(kind == current ? Theme.line : .clear))
-                }
-                .buttonStyle(PressStyle())
+                Button(kind.rawValue) { select(kind, for: fingers) }
+                    .buttonStyle(ChipStyle(selected: kind == current))
             }
             detail(fingers).padding(.leading, 6)
             Spacer(minLength: 0)
         }
-        .frame(height: 22)
+        .frame(height: 24)
     }
 
     @ViewBuilder
     private func detail(_ fingers: Int) -> some View {
         if feature.recording == fingers {
-            Text("Нажми сочетание · Esc отменит")
-                .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(Theme.faint)
+            Text("Нажми сочетание · Esc отменит").caption()
         } else if case let .keys(_, _, label) = feature.actions[fingers] {
             Button { feature.record(for: fingers) } label: {
                 Text(label)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
+                    .padding(.horizontal, 12).frame(height: 24)
+                    .surface(Capsule())
             }
             .buttonStyle(PressStyle())
             .help("Записать заново")
         } else if case let .shell(command) = feature.actions[fingers] {
             TextField("open -a Safari", text: Binding(get: { command }, set: { feature.set(.shell($0), for: fingers) }))
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
+                .font(.system(size: 13, design: .monospaced))
+                .padding(.horizontal, 12).frame(height: 24)
+                .surface(Capsule())
         }
     }
 
