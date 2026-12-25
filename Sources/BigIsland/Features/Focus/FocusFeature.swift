@@ -206,6 +206,10 @@ final class FocusFeature: ObservableObject, IslandFeature {
     private var blockedThisVisit = false
     /// Видимое пользователю время в отвлекающем приложении до блокировки.
     static let gracePeriod: TimeInterval = 30
+    /// Столько без соцсетей восстанавливает запас. Сам по себе уход отсчёт не обнуляет, только ставит на паузу.
+    static let graceRefill: TimeInterval = 5 * 60
+    private var graceLeft = FocusFeature.gracePeriod
+    private var leftAt: Date?
     private var lastTick: Date?
     private var lastBlockAt: Date?
     private var lastCountedBlockAt: Date?
@@ -476,12 +480,17 @@ final class FocusFeature: ObservableObject, IslandFeature {
         if pendingStart, newKind != .work { pendingStart = false }
 
         if isNowDistractor {
+            if !wasDistractor, let leftAt, now.timeIntervalSince(leftAt) >= Self.graceRefill {
+                graceLeft = Self.gracePeriod
+            }
             // В отдыхе соцсети свободны: grace не запускаем, он стартует свежим
             // в первом тике после перехода rest → idle, если пользователь всё ещё там.
             if !passAllowed(now: now), graceEndsAt == nil, !blockedThisVisit, phase != .rest {
-                graceEndsAt = now.addingTimeInterval(Self.gracePeriod)
+                graceEndsAt = now.addingTimeInterval(graceLeft)
             }
         } else if wasDistractor {
+            if let ends = graceEndsAt { graceLeft = max(0, ends.timeIntervalSince(now)) }
+            leftAt = now
             graceEndsAt = nil
             blockedThisVisit = false
         }
@@ -499,6 +508,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         // Проверка до dt-guard: отдых, истекший во сне, на первом тике после пробуждения станет idle.
         if phase == .rest {
             if graceEndsAt != nil { graceEndsAt = nil; changed = true }
+            graceLeft = Self.gracePeriod
             if blockedThisVisit { blockedThisVisit = false; changed = true }
             if restEndsAt == nil { restEndsAt = phaseStart.addingTimeInterval(restTarget); changed = true }
             if let ends = restEndsAt, now >= ends {
@@ -566,13 +576,14 @@ final class FocusFeature: ObservableObject, IslandFeature {
                     events += blockEvents(now: now, count: !blockedThisVisit)
                     blockedThisVisit = true
                     graceEndsAt = nil
+                    graceLeft = 0
                     changed = true
                 }
             } else if blockedThisVisit {
                 // Блокировка уже была, приложение всё ещё на экране: повторяем без пересчёта.
                 events += blockEvents(now: now, count: false)
             } else {
-                graceEndsAt = now.addingTimeInterval(Self.gracePeriod)
+                graceEndsAt = now.addingTimeInterval(graceLeft)
                 changed = true
             }
         }
@@ -589,6 +600,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
     func grantOverride(now: Date) -> Bool {
         guard canOverride(now: now) else { return false }
         overrideUntil = now.addingTimeInterval(settings.overridePassSec)
+        graceLeft = Self.gracePeriod // после прохода снова есть 30 с, чтобы закончить
         cooldownUntil = (overrideUntil ?? now).addingTimeInterval(settings.overrideCooldownSec)
         graceEndsAt = nil
         days[Self.dayKey(now), default: DayStats()].overrides += 1
@@ -1056,23 +1068,37 @@ func focusSelfTest() {
         try? FileManager.default.removeItem(at: tmp)
     }
 
-    // B: микровизит — свежий grace на каждом входе, уход внутри grace без блока, истечение — блок
+    // B: запас grace один — уход ставит на паузу, возврат продолжает, восстановление после 5 минут без соцсетей
     do {
         let (f, tmp) = make()
         var t = t0
+        let telegram = "ru.keepcoder.Telegram"
+        let hidden = FocusFeature.Event.hideDesktop(telegram)
         _ = f.setKind(.work, now: t)
         _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
-        _ = advance(f, &t, 60)
-        _ = f.setKind(.distractor("ru.keepcoder.Telegram"), now: t)
-        _ = advance(f, &t, 5)
+        _ = f.setKind(.distractor(telegram), now: t)
+        _ = advance(f, &t, 25)
         _ = f.setKind(.work, now: t)
         precondition(f.graceEndsAt == nil)
-        _ = advance(f, &t, 1)
-        precondition(f.today.deep == 61, "\(f.today)")
-        _ = f.setKind(.distractor("ru.keepcoder.Telegram"), now: t)
-        let graceEvents = advance(f, &t, 31)
-        precondition(graceEvents.contains(.hideDesktop("ru.keepcoder.Telegram")), "\(graceEvents)")
-        precondition(f.today.blocked >= 1, "\(f.today)")
+        _ = advance(f, &t, 60)
+        _ = f.setKind(.distractor(telegram), now: t)
+        let early = advance(f, &t, 4)
+        precondition(!early.contains(hidden), "осталось 5 с: \(early)")
+        let rest = advance(f, &t, 1)
+        precondition(rest.contains(hidden), "уход не обнуляет отсчёт: \(rest)")
+
+        _ = f.setKind(.work, now: t)
+        _ = advance(f, &t, 10)
+        _ = f.setKind(.distractor(telegram), now: t)
+        let again = advance(f, &t, 1)
+        precondition(again.contains(hidden), "запас истрачен, блок сразу: \(again)")
+
+        _ = f.setKind(.work, now: t)
+        _ = advance(f, &t, 300)
+        _ = f.setKind(.distractor(telegram), now: t)
+        let fresh = advance(f, &t, 29)
+        precondition(!fresh.contains(hidden), "через 5 минут снова 30 с: \(fresh)")
+        precondition(advance(f, &t, 1).contains(hidden))
         try? FileManager.default.removeItem(at: tmp)
     }
 
