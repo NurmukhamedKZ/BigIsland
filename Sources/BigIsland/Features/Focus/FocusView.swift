@@ -213,7 +213,7 @@ private struct PomodoroStrip: View {
                         Text(clock(feature.phaseClock))
                             .font(.system(size: 22, weight: .light, design: .monospaced)).tracking(-1)
                                 .lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(phase == .idle ? Theme.faint : .white)
+                            .foregroundStyle(phase == .idle ? Theme.faint : Theme.text)
                         Text(caption)
                             .font(.system(size: 11)).tracking(-0.12)
                             .foregroundStyle(Theme.faint)
@@ -422,7 +422,7 @@ private struct FocusCalendar: View {
         .frame(maxWidth: .infinity, minHeight: 30)
         .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
         .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
-        .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? .white : .clear, lineWidth: 1))
+        .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? Theme.text : .clear, lineWidth: 1))
         .opacity(cal.isDate(date, equalTo: month, toGranularity: .month) ? 1 : 0.35)
         .contentShape(shape)
         .onTapGesture(count: 2) { beginEdit(date) }
@@ -577,7 +577,7 @@ private struct SettingsScreen: View {
                 Text(title).font(.system(size: 12)).tracking(-0.12).lineLimit(1)
             }
             .fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(on ? .white : Theme.muted)
+            .foregroundStyle(on ? Theme.text : Theme.muted)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(Capsule().fill(on ? Theme.line : .clear))
             .overlay(Capsule().strokeBorder(on ? .clear : Theme.line, lineWidth: 1))
@@ -638,7 +638,7 @@ struct HoldButton: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
-                    .foregroundStyle(enabled ? .white : Theme.faint)
+                    .foregroundStyle(enabled ? Theme.text : Theme.faint)
                     .padding(.horizontal, 12).padding(.vertical, small ? 5 : 7)
                 }
                 .frame(width: geo.size.width, height: small ? 26 : 32)

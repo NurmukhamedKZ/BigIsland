@@ -340,7 +340,7 @@ struct MixerView: View {
                 .opacity(app.playing ? 1 : 0.5)
             Text(app.name)
                 .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(app.playing ? .white : Theme.faint)
+                .foregroundStyle(app.playing ? Theme.text : Theme.faint)
                 .lineLimit(1)
                 .frame(width: 80, alignment: .leading)
             Button { feature.toggleMute(app.id) } label: {

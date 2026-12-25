@@ -208,16 +208,17 @@ struct FormView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text(status)
-                    .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
-                    .foregroundStyle(feature.isLoading ? Theme.accent : Theme.muted)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-                Spacer(minLength: 0)
-                if feature.isLoading { ProgressView().controlSize(.small) }
+            // Статус на всю ширину: в нём и длинные ошибки с путём к ключу.
+            Text(status)
+                .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
+                .foregroundStyle(feature.isLoading ? Theme.accent : Theme.muted)
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            HStack(spacing: 8) {
                 PillButton(title: "Прочитать", icon: "doc.text.magnifyingglass", primary: true, action: feature.read)
                     .disabled(feature.isLoading)
+                if feature.isLoading { ProgressView().controlSize(.small) }
             }
 
             ScrollView {
@@ -249,7 +250,7 @@ struct FormView: View {
                     .lineLimit(1)
                 Text(item.answer)
                     .font(.system(size: 14)).tracking(-0.224)
-                    .foregroundStyle(feature.copied == index ? Theme.accent : .white)
+                    .foregroundStyle(feature.copied == index ? Theme.accent : Theme.text)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

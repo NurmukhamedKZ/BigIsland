@@ -1,11 +1,7 @@
 import Foundation
 
-/// Общее для чата и формы: ключ OpenRouter и ошибка с готовым текстом.
+/// Ключ OpenRouter, общий для чата и формы.
 enum OpenRouter {
-    struct Failure: LocalizedError {
-        let errorDescription: String?
-    }
-
     /// Ключ из `~/Library/Application Support/BigIsland/.env` (строка `OPENROUTER_API_KEY=…`);
     /// переменная окружения — для запуска из терминала.
     /// Не связка ключей: у ad-hoc подписи macOS спрашивает пароль после каждой пересборки.

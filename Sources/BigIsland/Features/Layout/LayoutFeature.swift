@@ -258,7 +258,7 @@ struct LayoutView: View {
                 Text(status)
                     .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
                     .foregroundStyle(feature.enabled && feature.hasAccess ? Theme.accent : Theme.muted)
-                if !feature.frontApp.isEmpty {
+                if feature.hasAccess && !feature.frontApp.isEmpty {
                     // Клик — включить/выключить режим кода для этого приложения.
                     Button(action: feature.toggleCodeMode) {
                         Label("\(feature.frontApp) · режим кода",
@@ -288,7 +288,7 @@ struct LayoutView: View {
                 }
                 PillButton(title: feature.enabled ? "Выключить" : "Включить", icon: "power",
                            primary: !feature.enabled, action: feature.toggle)
-                if !feature.exceptions.isEmpty {
+                if feature.hasAccess && !feature.exceptions.isEmpty {
                     Button("Сбросить исключения (\(feature.exceptions.count))", action: feature.clearExceptions)
                         .buttonStyle(.plain)
                         .font(.system(size: 12)).tracking(-0.12)
