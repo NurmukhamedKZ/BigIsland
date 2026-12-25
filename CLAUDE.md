@@ -63,3 +63,20 @@ User priorities, in order: **speed, smoothness, easy to add/remove features.**
 ## Adding a feature
 
 New folder `Features/<Name>/`, a `@MainActor final class …: ObservableObject, IslandFeature`, and one line in `AppDelegate.features`. Keep `start()` cheap and event-driven; idle CPU should stay ~0.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues. External PRs are not a triage surface.
+See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, unchanged. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root.
+See `docs/agents/domain.md`.
+
