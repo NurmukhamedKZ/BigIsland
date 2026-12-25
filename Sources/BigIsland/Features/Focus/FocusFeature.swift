@@ -9,7 +9,8 @@ import SwiftUI
 /// Глубокая работа начисляется только при свежем HID-вводе (≤120 с, включая мышь)
 /// в фазе study и не в отвлекающем приложении. Банка перерыва больше нет:
 /// вход в отвлекающее приложение вне отдыха даёт grace 30 с, потом приложение
-/// прячется / вкладка Firefox закрывается, и остров спрашивает, зачем оно было нужно (Gatekeeper).
+/// прячется / вкладка Firefox закрывается, а во вкладке ждёт вопрос, зачем оно было нужно (Gatekeeper).
+/// Остров из-за этого не раскрывается: сам он открывается только напомнить про старт учёбы.
 /// Pass открывает только это приложение или сайт на выданные минуты, Hold закрывает его на 5 минут.
 /// Удержание (5 с — проход 60 с, следующий не раньше чем через 60 с после конца предыдущего)
 /// есть только когда сервер не отвечает.
@@ -22,8 +23,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     /// Цель-сайт: "site:youtube"; приложение — его bundle id.
     nonisolated static let sitePrefix = "site:"
-    /// Сколько остров держится открытым на разговоре с Gatekeeper.
-    static let gatePin: TimeInterval = 15
     static let studyTarget: TimeInterval = 50 * 60
     static let shortRest: TimeInterval = 10 * 60
     static let longRest: TimeInterval = 30 * 60
@@ -48,8 +47,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
         case expirySound
         /// Показать панель «Начало обучения» с временным пином острова.
         case showStartPanel(autoCollapse: TimeInterval)
-        /// Раскрыть остров на разговоре с Gatekeeper.
-        case showGate(autoCollapse: TimeInterval)
+        /// Вопрос Gatekeeper ждёт: следующее наведение покажет Фокус, остров не раскрывается.
+        case gateWaiting
     }
 
     struct DayStats: Codable, Equatable {
@@ -187,6 +186,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     /// Расширение острова ставит AppDelegate после постройки островов (у фич нет ссылки на них).
     var showIsland: ((_ featureID: String, _ autoCollapse: TimeInterval?, _ point: CGPoint?) -> Void)?
+    var selectInIsland: ((_ featureID: String) -> Void)?
 
     // MARK: - Состояние
 
@@ -707,8 +707,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     /// Ответ сервера про `sent.target`. Выданное действует, даже если спрашивают уже про другое
     /// (иначе переключение снимало бы Hold); в отдыхе соцсети и так свободны.
-    func receive(_ data: Data?, status: Int?, for sent: GateChat, now: Date) -> [Event] {
-        guard phase != .rest else { return [] }
+    func receive(_ data: Data?, status: Int?, for sent: GateChat, now: Date) {
+        guard phase != .rest else { return }
         let shown = chat?.target == sent.target
         let verdict = Gatekeeper.verdict(data, status: status)
         let until = now.addingTimeInterval(TimeInterval((verdict?.minutes ?? 0) * 60))
@@ -724,10 +724,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
                 CheckIn(at: now, decision: verdict.decision, minutes: verdict.minutes))
             save()
         }
-        guard shown else { return [] }
+        guard shown else { return }
         if let verdict { chat?.messages.append(.init(role: "assistant", content: verdict.reply)) }
         chat?.state = state
-        return chatShown ? [.showGate(autoCollapse: Self.gatePin)] : []
     }
 
     /// Отправить набранное из поля.
@@ -744,13 +743,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
         Task {
             let result = try? await URLSession.shared.data(for: request)
             let status = (result?.1 as? HTTPURLResponse)?.statusCode
-            apply(receive(result?.0, status: status, for: sent, now: Date()))
+            receive(result?.0, status: status, for: sent, now: Date())
         }
-    }
-
-    /// Удержание в разговоре: логика и тот же пин острова, чтобы увидеть, что открылось.
-    func grantFallbackPassFromUI() {
-        if grantFallbackPass(now: Date()) { apply([.showGate(autoCollapse: 5)]) }
     }
 
     // MARK: - Внутренняя логика
@@ -777,7 +771,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
             days[Self.dayKey(now), default: DayStats()].blocked += 1
         }
         openChat(id, newVisit: count, now: now)
-        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), .showGate(autoCollapse: Self.gatePin)]
+        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), .gateWaiting]
     }
 
     private func setSuspended(_ value: Bool) {
@@ -893,8 +887,10 @@ final class FocusFeature: ObservableObject, IslandFeature {
                 Self.postCloseTab()
             case .expirySound:
                 if settings.soundEnabled { NSSound(named: "Hero")?.play() }
-            case .showStartPanel(let autoCollapse), .showGate(let autoCollapse):
+            case .showStartPanel(let autoCollapse):
                 showIsland?(id, autoCollapse, Self.mousePoint())
+            case .gateWaiting:
+                selectInIsland?(id)
             }
         }
     }

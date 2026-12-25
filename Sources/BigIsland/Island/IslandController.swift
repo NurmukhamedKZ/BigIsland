@@ -94,9 +94,12 @@ final class IslandController {
         schedulePin(autoCollapseAfter)
     }
 
+    /// Следующее наведение покажет эту вкладку; сам остров не раскрывается.
+    func select(featureID: String) {
+        if !model.isExpanded { model.selectedFeatureID = featureID }
+    }
+
     private func schedulePin(_ seconds: TimeInterval?) {
-        // Короткий показ (панель «Начало обучения») не укорачивает идущий пин (вопрос Gatekeeper).
-        if let seconds, let pinDeadline, Date().addingTimeInterval(seconds) < pinDeadline { return }
         pinTimer?.invalidate()
         pinTimer = nil
         guard let seconds else { pinDeadline = nil; return }

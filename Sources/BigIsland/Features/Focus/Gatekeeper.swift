@@ -180,24 +180,23 @@ func gateFlowSelfTest() {
         _ = f.setKind(.distractor(target), now: now)
         return advance(f, &now, 30)
     }
-    @discardableResult
-    func answer(_ f: FocusFeature, _ decision: String, _ minutes: Int, _ now: Date) -> [FocusFeature.Event] {
+    func answer(_ f: FocusFeature, _ decision: String, _ minutes: Int, _ now: Date) {
         precondition(f.submit("ответить маме", now: now) != nil, "нечего отправлять: \(String(describing: f.chat))")
         precondition(f.chat?.state == .sending && f.submit("ещё", now: now) == nil)
         let json = #"{"reply":"Ладно","decision":"\#(decision)","minutes":\#(minutes)}"#
-        return f.receive(Data(json.utf8), status: 200, for: f.chat!, now: now)
+        f.receive(Data(json.utf8), status: 200, for: f.chat!, now: now)
     }
-    let show = FocusFeature.Event.showGate(autoCollapse: 15)
 
     // Блокировка спрашивает; Pass открывает только то, о чём спрашивали.
     do {
         let f = make()
         var t = t0
         let events = blocked(f, &t, tg)
-        precondition(events.contains(.hideDesktop(tg)) && events.contains(show), "\(events)")
+        // Остров не раскрывается: только спрятать и приготовить вкладку к наведению.
+        precondition(events == [.hideDesktop(tg), .gateWaiting], "\(events)")
         precondition(f.chatShown && f.chat?.target == tg && f.chat?.name == "Telegram" && f.chat?.state == .talking)
         _ = f.setKind(.work, now: t)
-        precondition(answer(f, "pass", 10, t) == [show])
+        answer(f, "pass", 10, t)
         precondition(f.chat?.state == .passed && f.chat?.messages.count == 3 && f.passes == [tg: t.addingTimeInterval(600)])
         precondition(f.today.checkIns == [CheckIn(at: t, decision: "pass", minutes: 10)])
 
@@ -270,8 +269,8 @@ func gateFlowSelfTest() {
         _ = f.setKind(.work, now: t)
         _ = f.setKind(.distractor(wa), now: t)
         _ = advance(f, &t, 1)
-        let events = f.receive(Data(#"{"reply":"Нет","decision":"hold","minutes":5}"#.utf8), status: 200, for: sent, now: t)
-        precondition(events.isEmpty && f.holds == [tg: t.addingTimeInterval(300)], "\(events) \(f.holds)")
+        f.receive(Data(#"{"reply":"Нет","decision":"hold","minutes":5}"#.utf8), status: 200, for: sent, now: t)
+        precondition(f.holds == [tg: t.addingTimeInterval(300)], "\(f.holds)")
         precondition(f.chat?.target == wa && f.chat?.state == .talking && f.chat?.messages.count == 1)
         precondition(f.today.checkIns.map(\.decision) == ["hold"])
     }
@@ -282,7 +281,7 @@ func gateFlowSelfTest() {
         var t = t0
         _ = blocked(f, &t, tg)
         _ = f.submit("по делу", now: t)
-        _ = f.receive(nil, status: nil, for: f.chat!, now: t)
+        f.receive(nil, status: nil, for: f.chat!, now: t)
         _ = f.setKind(.work, now: t)
         _ = f.setKind(.distractor(tg), now: t)
         _ = advance(f, &t, 1)
@@ -325,10 +324,10 @@ func gateFlowSelfTest() {
         _ = blocked(f, &t, tg)
         precondition(!f.grantFallbackPass(now: t), "пока сервер отвечает, удержания нет")
         _ = f.submit("по делу", now: t)
-        _ = f.receive(nil, status: nil, for: f.chat!, now: t)
+        f.receive(nil, status: nil, for: f.chat!, now: t)
         precondition(f.chat?.state == .failed && f.chat?.messages.count == 2 && f.today.checkIns.isEmpty)
         precondition(f.retry(now: t) != nil && f.chat?.state == .sending && f.chat?.messages.count == 2)
-        _ = f.receive(Data("oops".utf8), status: 500, for: f.chat!, now: t)
+        f.receive(Data("oops".utf8), status: 500, for: f.chat!, now: t)
         precondition(f.chat?.state == .failed)
         precondition(f.grantFallbackPass(now: t))
         precondition(f.passes == [tg: t.addingTimeInterval(60)] && f.today.overrides == 1 && f.chat?.state == .passed)
@@ -354,11 +353,11 @@ func gateFlowSelfTest() {
         _ = f.setKind(.work, now: t)
         f.enterRest(now: t)
         precondition(f.chat == nil && !f.chatShown)
-        let late = f.receive(Data(#"{"reply":"ok","decision":"pass","minutes":5}"#.utf8), status: 200, for: sent, now: t)
-        precondition(late.isEmpty && f.passes.isEmpty)
+        f.receive(Data(#"{"reply":"ok","decision":"pass","minutes":5}"#.utf8), status: 200, for: sent, now: t)
+        precondition(f.chat == nil && f.passes.isEmpty)
         _ = f.setKind(.distractor(tg), now: t)
         let rest = advance(f, &t, 120)
-        precondition(!rest.contains(show) && !rest.contains(.hideDesktop(tg)) && f.chat == nil, "\(rest)")
+        precondition(!rest.contains(.gateWaiting) && !rest.contains(.hideDesktop(tg)) && f.chat == nil, "\(rest)")
     }
 
     // Сайты: вкладка закрывается, Pass на YouTube не открывает LinkedIn.

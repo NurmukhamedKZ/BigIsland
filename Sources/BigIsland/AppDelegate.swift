@@ -65,6 +65,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         focus.showIsland = { [weak self] featureID, autoCollapse, point in
             MainActor.assumeIsolated { self?.island(at: point)?.show(featureID: featureID, autoCollapseAfter: autoCollapse) }
         }
+        focus.selectInIsland = { [weak self] featureID in
+            MainActor.assumeIsolated { self?.islands.forEach { $0.select(featureID: featureID) } }
+        }
     }
 
     /// Остров нужного экрана: по точке события, иначе по положению мыши, иначе первый.

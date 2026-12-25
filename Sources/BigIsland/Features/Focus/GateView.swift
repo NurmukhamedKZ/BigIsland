@@ -32,8 +32,6 @@ struct GateView: View {
             .foregroundStyle(Theme.text)
             // Новый разговор снова ждёт клика в поле.
             .onChange(of: chat.id) { typing = false }
-            // Прочитанный Pass или Hold не должен встречать при следующем наведении.
-            .onDisappear { if chat.state == .passed || chat.state == .held { feature.dismissChat() } }
         }
     }
 
@@ -92,7 +90,7 @@ struct GateView: View {
                     holdSeconds: feature.settings.overrideHoldSec,
                     enabled: feature.canOverride(now: now)
                 ) {
-                    feature.grantFallbackPassFromUI()
+                    _ = feature.grantFallbackPass(now: Date())
                 }
             }
         }
