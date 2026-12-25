@@ -61,7 +61,7 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 - Expanded island: 700 pt wide, one height for every tab (`IslandModel.contentHeight` = 300, plus notch and the 42 pt tab bar). Don't make the island taller to fit something: make the thing smaller. Check the worst cases (start banner over a screen, a six-week month). Tabs of different height would move the bar away from the cursor and collapse the island.
 - Cards only where they group something, and they hug their content: empty space is background.
 - Header row = notch height; only feature status badges on the right, the centre is left for the camera.
-- Focus: left column 300 pt (status line with round buttons, the countdown card, the main button), calendar on the right without a card. Both columns fill the whole height, with 36 pt header rows and 14 pt under them: spare height goes inside (taller card, taller calendar rows), never into an empty band above or below.
+- Focus: left column 300 pt (status line with round buttons, the countdown card, the main button), calendar on the right without a card. Both columns fill the whole height, with 36 pt header rows and 14 pt under them: spare height goes inside (taller card, taller calendar rows), never into an empty band above or below. The calendar alone stops 12 pt short of the bottom line.
 - Gatekeeper: round close button and a centred caption, then the conversation (column up to 440 pt); a Pass or a Hold stands in an arch to the right of it.
 - Screenshots: two rows of 180x130 thumbnails, no card around them.
 - Tools: two columns of cards («Набор», «Звук»). Settings: «Раскладка» and «Не спать» in a row, «Жесты» under them.

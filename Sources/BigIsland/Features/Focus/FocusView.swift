@@ -27,6 +27,7 @@ struct FocusView: View {
                         TodayPanel(feature: feature, onAsk: startAsk) { showSettings = true }
                             .frame(width: 300)
                         FocusCalendar(feature: feature)
+                            .padding(.bottom, 12) // календарь чуть ниже левой колонки — так просил владелец
                     }
                 }
             }
@@ -443,7 +444,7 @@ private struct FocusCalendar: View {
                     .foregroundStyle(timeColor)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 22, maxHeight: .infinity)
         .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
         .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
         .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? Theme.text : .clear, lineWidth: 1))
