@@ -681,6 +681,14 @@ final class FocusFeature: ObservableObject, IslandFeature {
         chatShown = true
     }
 
+    /// Разговор по своей инициативе, без блокировки. В отдыхе всё и так открыто.
+    func ask(about target: String, now: Date) {
+        guard phase != .rest else { return }
+        openChat(target, newVisit: true, now: now)
+        if isOpen(target, now: now) { chat?.state = .passed }
+        if isHeld(target, now: now) { chat?.state = .held }
+    }
+
     /// Крестик в разговоре: он продолжится при следующей блокировке.
     func dismissChat() { chatShown = false }
 

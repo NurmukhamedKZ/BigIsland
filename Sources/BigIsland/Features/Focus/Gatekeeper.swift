@@ -229,6 +229,52 @@ func gateFlowSelfTest() {
         precondition(again.contains(.hideDesktop(tg)) && f.chat?.state == .talking && f.chat?.messages.count == 1, "\(again)")
     }
 
+    // Pass на одно не отменяет разговор про другое: прямо из открытого WhatsApp в Telegram
+    // (и когда общие 30 с ещё целы, и когда уже истрачены).
+    for spent in [false, true] {
+        let f = make()
+        var t = t0
+        if spent {
+            _ = blocked(f, &t, wa)
+        } else {
+            f.beginStudy(now: t)
+            _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
+            f.ask(about: wa, now: t)
+        }
+        _ = f.setKind(.work, now: t)
+        answer(f, "pass", 10, t)
+        _ = f.setKind(.distractor(wa), now: t)
+        _ = advance(f, &t, 5)
+        _ = f.setKind(.distractor(tg), now: t)
+        let events = advance(f, &t, 30)
+        precondition(events.contains(.hideDesktop(tg)), "\(events)")
+        precondition(f.chatShown && f.chat?.target == tg && f.chat?.state == .talking && f.chat?.messages.count == 1,
+                     "разговор про Telegram: \(String(describing: f.chat))")
+    }
+
+    // Спросить самому, без блокировки: тот же разговор с Pass и Hold.
+    do {
+        let f = make()
+        let t = t0
+        f.ask(about: tg, now: t)
+        precondition(f.chatShown && f.chat?.target == tg && f.chat?.state == .talking && f.today.blocked == 0)
+        answer(f, "pass", 10, t)
+        precondition(f.passes == [tg: t.addingTimeInterval(600)])
+        // Уже открытое показывает остаток, а не спрашивает заново; закрытое — Hold.
+        f.dismissChat()
+        f.ask(about: wa, now: t)
+        answer(f, "hold", 5, t)
+        f.ask(about: tg, now: t)
+        precondition(f.chat?.target == tg && f.chat?.state == .passed)
+        f.ask(about: wa, now: t)
+        precondition(f.chat?.target == wa && f.chat?.state == .held)
+        // В отдыхе всё и так открыто: спрашивать не о чем.
+        f.beginStudy(now: t)
+        f.enterRest(now: t)
+        f.ask(about: tg, now: t)
+        precondition(f.chat == nil && !f.chatShown)
+    }
+
     // Переключение на открытое приложение не восстанавливает 30 с у закрытого.
     do {
         let f = make()

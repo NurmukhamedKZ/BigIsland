@@ -3,6 +3,10 @@ import SwiftUI
 struct FocusView: View {
     @ObservedObject var feature: FocusFeature
     @State private var showSettings = false
+    /// Выбор, про что спросить Gatekeeper.
+    @State private var asking = false
+    /// Разговор открыт кнопкой: поле ввода готово сразу, без второго клика.
+    @State private var typeNow = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -12,14 +16,17 @@ struct FocusView: View {
             }
             Group {
                 if feature.chatShown, feature.chat != nil {
-                    GateView(feature: feature)
+                    GateView(feature: feature, typeNow: typeNow)
+                        .card()
+                } else if asking {
+                    AskPicker(feature: feature, onPick: ask) { asking = false }
                         .card()
                 } else if showSettings {
                     SettingsScreen(feature: feature) { showSettings = false }
                         .card()
                 } else {
                     HStack(alignment: .top, spacing: 8) {
-                        TodayPanel(feature: feature) { showSettings = true }
+                        TodayPanel(feature: feature, onAsk: startAsk) { showSettings = true }
                             .card()
                             .frame(width: 276)
                         FocusCalendar(feature: feature)
@@ -30,6 +37,96 @@ struct FocusView: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: feature.chatShown) { _, shown in
+            if shown { asking = false } else { typeNow = false }
+        }
+    }
+
+    /// Если выбирать не из чего, разговор открывается сразу.
+    private func startAsk() {
+        let targets = feature.settings.distractors
+        if targets.count == 1 { ask(targets[0]) } else { asking = true }
+    }
+
+    private func ask(_ target: String) {
+        asking = false
+        feature.ask(about: target, now: Date())
+        guard feature.chat?.state == .talking else { return }
+        NSApp.currentEvent?.window?.makeKey() // клик по кнопке уже был: клавиатуру можно забрать
+        typeNow = true
+    }
+}
+
+/// Значок и имя приложения или сайта из списка отвлекающих.
+private struct TargetLabel: View {
+    let target: String
+
+    var body: some View {
+        let app = target.hasPrefix(FocusFeature.sitePrefix) ? nil
+            : NSWorkspace.shared.urlForApplication(withBundleIdentifier: target)
+        TargetIcon(image: app.map { NSWorkspace.shared.icon(forFile: $0.path) })
+        Text(FocusFeature.targetName(target)).lineLimit(1)
+    }
+}
+
+/// Нет значка приложения — это сайт.
+private struct TargetIcon: View {
+    let image: NSImage?
+
+    var body: some View {
+        if let image {
+            Image(nsImage: image).resizable().frame(width: 16, height: 16)
+        } else {
+            Image(systemName: "globe").font(.system(size: 12)).frame(width: 16)
+        }
+    }
+}
+
+/// Строка списка: капсула с содержимым.
+private func item(@ViewBuilder _ content: () -> some View) -> some View {
+    HStack(spacing: 6, content: content)
+        .font(.system(size: 12)).tracking(-0.12)
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Capsule().fill(Theme.line))
+}
+
+// MARK: - Спросить Gatekeeper самому
+
+private struct AskPicker: View {
+    @ObservedObject var feature: FocusFeature
+    let onPick: (String) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .padding(6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Закрыть")
+                Text("Что нужно открыть?")
+                    .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+            }
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 5) {
+                    ForEach(feature.settings.distractors, id: \.self) { target in
+                        Button { onPick(target) } label: {
+                            item { TargetLabel(target: target); Spacer(minLength: 0) }
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+        }
     }
 }
 
@@ -79,6 +176,7 @@ private struct StartBanner: View {
 
 private struct TodayPanel: View {
     @ObservedObject var feature: FocusFeature
+    var onAsk: () -> Void
     var onSettings: () -> Void
 
     var body: some View {
@@ -94,6 +192,19 @@ private struct TodayPanel: View {
                     .foregroundStyle(st.color)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                // В отдыхе всё открыто, а с пустым списком спрашивать не о чем.
+                if feature.phase != .rest, !feature.settings.distractors.isEmpty {
+                    Button(action: onAsk) {
+                        Label("Спросить", systemImage: "bubble.left.fill")
+                            .font(.system(size: 11, weight: .semibold)).tracking(-0.12)
+                            .foregroundStyle(Theme.text)
+                            .fixedSize()
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .overlay(Capsule().strokeBorder(Theme.press, lineWidth: 1))
+                    }
+                    .buttonStyle(PressStyle())
+                    .help("Спросить Gatekeeper, не дожидаясь блокировки")
+                }
                 Button(action: onSettings) {
                     Image(systemName: "gearshape").font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
@@ -524,7 +635,7 @@ private struct SettingsScreen: View {
                             feature.addDistractor(app.id)
                             picking = false
                         } label: {
-                            item { icon(app.icon); Text(app.name).lineLimit(1); Spacer(minLength: 0) }
+                            item { TargetIcon(image: app.icon); Text(app.name).lineLimit(1); Spacer(minLength: 0) }
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -545,7 +656,7 @@ private struct SettingsScreen: View {
         }
         note(badSite ? "Это не адрес сайта. Пример: reddit.com" : picking
              ? "Выбери из запущенных приложений"
-             : "Добавляется сразу. Убрать можно только через час, до этого блокируется. Сайты — в Firefox.")
+             : "Добавляется сразу. Убрать можно только через час, до этого блокируется. Сайты блокируются в Firefox.")
     }
 
     private var runningApps: [(id: String, name: String, icon: NSImage?)] {
@@ -559,9 +670,7 @@ private struct SettingsScreen: View {
 
     private func row(_ target: String) -> some View {
         item {
-            icon(target.hasPrefix(FocusFeature.sitePrefix) ? nil : NSWorkspace.shared
-                .urlForApplication(withBundleIdentifier: target).map { NSWorkspace.shared.icon(forFile: $0.path) })
-            Text(FocusFeature.targetName(target)).lineLimit(1)
+            TargetLabel(target: target)
             Spacer(minLength: 0)
             if let removal = feature.settings.removals[target] {
                 Text("уберётся через \(countdown(removal.timeIntervalSince(feature.tickNow)))")
@@ -571,24 +680,6 @@ private struct SettingsScreen: View {
                 textButton("Убрать") { feature.removeDistractor(target, now: Date()) }
                     .help("Пропадёт из списка через час")
             }
-        }
-    }
-
-    private func item(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 6, content: content)
-            .font(.system(size: 12)).tracking(-0.12)
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(Theme.line))
-    }
-
-    @ViewBuilder
-    private func icon(_ image: NSImage?) -> some View {
-        if let image {
-            Image(nsImage: image).resizable().frame(width: 16, height: 16)
-        } else {
-            Image(systemName: "globe").font(.system(size: 12)).frame(width: 16)
         }
     }
 
