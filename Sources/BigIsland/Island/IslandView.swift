@@ -7,7 +7,7 @@ struct IslandView: View {
 
     var body: some View {
         let size = model.size
-        let radius: CGFloat = model.isExpanded ? 26 : 8
+        let radius: CGFloat = model.isExpanded ? 28 : 8
         ZStack(alignment: .top) {
             if model.isExpanded {
                 expanded
@@ -32,91 +32,55 @@ struct IslandView: View {
     private var expanded: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                menuButton
                 Spacer(minLength: model.notch.width + 20) // центр занят камерой
                 ForEach(model.features, id: \.id) { feature in
                     if let status = feature.headerView() {
                         // Клик по статусу открывает вкладку этой фичи.
-                        Button {
-                            withAnimation(Self.spring) {
-                                model.selectedFeatureID = feature.id
-                                model.menuOpen = false
-                            }
-                        } label: { status.id(model.flashToken) }
-                        .buttonStyle(PressStyle())
-                        .animation(.easeOut(duration: 0.25), value: model.flashToken)
+                        Button { select(feature) } label: { status.id(model.flashToken) }
+                            .buttonStyle(PressStyle())
+                            .animation(.easeOut(duration: 0.25), value: model.flashToken)
                     }
                 }
-                // Кнопки выхода здесь больше нет: выход — удержание в настройках «Фокуса» (или Force Quit).
+                // Кнопки выхода здесь нет: выход — удержание в настройках «Фокуса» (или Force Quit).
             }
-            .foregroundStyle(.white)
             .frame(height: model.notch.height)
             .padding(.horizontal, 16)
 
-            Group {
-                if model.menuOpen { featureList } else { model.selectedFeature?.makeView() }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 14)
-            .padding(.top, 6)
-            .frame(maxHeight: .infinity)
+            model.selectedFeature?.makeView()
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            tabBar
+                .frame(height: IslandModel.barHeight, alignment: .top)
         }
+        .foregroundStyle(Theme.text)
     }
 
-    /// Одна кнопка вместо вкладок: текущая фича, по нажатию — список всех.
-    private var menuButton: some View {
-        let feature = model.selectedFeature
-        return Button { withAnimation(.easeOut(duration: 0.15)) { model.menuOpen.toggle() } } label: {
-            HStack(spacing: 5) {
-                Label(feature?.title ?? "", systemImage: feature?.icon ?? "square.grid.2x2")
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .rotationEffect(.degrees(model.menuOpen ? 180 : 0))
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .tracking(-0.12)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Capsule().fill(Theme.tile))
-        }
-        .buttonStyle(PressStyle())
-    }
-
-    private var featureList: some View {
-        // Колонки по 5 (больше в высоту не влезает): шестая и дальше — правее.
-        let all = model.features
-        let columns = stride(from: 0, to: all.count, by: 5).map { Array(all[$0..<min($0 + 5, all.count)]) }
-        return HStack(alignment: .top, spacing: 8) {
-            ForEach(columns.indices, id: \.self) { column in
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(columns[column], id: \.id) { featureRow($0) }
+    /// Вкладки «пузырём» внизу острова.
+    private var tabBar: some View {
+        HStack(spacing: 2) {
+            ForEach(model.features, id: \.id) { feature in
+                let selected = feature.id == model.selectedFeature?.id
+                Button { select(feature) } label: {
+                    Label(feature.title, systemImage: feature.icon)
+                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                        .tracking(-0.12)
+                        .foregroundStyle(selected ? Theme.onAccent : Theme.muted)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(Capsule().fill(selected ? Theme.accent : .clear))
                 }
+                .buttonStyle(PressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .transition(.opacity)
+        .padding(3)
+        .surface(Capsule())
     }
 
-    private func featureRow(_ feature: any IslandFeature) -> some View {
-        let selected = feature.id == model.selectedFeature?.id
-        return Button {
-            withAnimation(Self.spring) {
-                model.selectedFeatureID = feature.id
-                model.menuOpen = false
-            }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: feature.icon).frame(width: 16)
-                Text(feature.title)
-                Spacer(minLength: 0)
-                if selected { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
-            }
-            .font(.system(size: 12, weight: selected ? .semibold : .regular))
-            .tracking(-0.12)
-            .foregroundStyle(selected ? .white : Theme.muted)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .frame(width: 200)
-            .background(RoundedRectangle(cornerRadius: Theme.radius).fill(selected ? Theme.tile : .clear))
-        }
-        .buttonStyle(PressStyle())
+    private func select(_ feature: any IslandFeature) {
+        withAnimation(.easeOut(duration: 0.15)) { model.selectedFeatureID = feature.id }
     }
 }

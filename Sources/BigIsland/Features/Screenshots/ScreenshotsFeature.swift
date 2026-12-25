@@ -142,7 +142,7 @@ final class ScreenshotsFeature: ObservableObject, IslandFeature {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 360,
+            kCGImageSourceThumbnailMaxPixelSize: 480,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
@@ -162,9 +162,10 @@ struct ScreenshotsView: View {
                     .foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 10) {
+                LazyHGrid(rows: [GridItem(.fixed(130), spacing: 10), GridItem(.fixed(130))], spacing: 10) {
                     ForEach(feature.shots) { shot in
                         ShotCell(shot: shot) { feature.remove(shot) }
                     }
@@ -181,14 +182,14 @@ private struct ShotCell: View {
     @State private var hovered = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Image(nsImage: shot.thumbnail)
             .resizable()
             .aspectRatio(contentMode: .fill)
-            .frame(width: 160, height: 110)
-            .background(Theme.tile)
+            .frame(width: 180, height: 130)
+            .background(Theme.line)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(hovered ? Theme.accent : Theme.hairline, lineWidth: hovered ? 2 : 1))
+            .overlay(shape.strokeBorder(hovered ? Theme.accent : Theme.line, lineWidth: hovered ? 2 : 1))
             .scaleEffect(hovered ? 1.03 : 1)
             .animation(.easeOut(duration: 0.15), value: hovered)
             .onHover { hovered = $0 }

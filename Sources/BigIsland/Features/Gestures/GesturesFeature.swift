@@ -247,7 +247,7 @@ struct GesturesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(feature.hasAccess ? "Касание тачпада" : "Нужен «Универсальный доступ»")
                     .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
@@ -271,7 +271,7 @@ struct GesturesView: View {
         return HStack(spacing: 4) {
             Text(Self.name(fingers))
                 .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.text)
                 .frame(width: 70, alignment: .leading)
             ForEach(Kind.allCases, id: \.self) { kind in
                 Button { select(kind, for: fingers) } label: {
@@ -279,14 +279,14 @@ struct GesturesView: View {
                         .font(.system(size: 12, weight: kind == current ? .semibold : .regular)).tracking(-0.12)
                         .foregroundStyle(kind == current ? Theme.accent : Theme.muted)
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Capsule().fill(kind == current ? Theme.tile : .clear))
+                        .background(Capsule().fill(kind == current ? Theme.line : .clear))
                 }
                 .buttonStyle(PressStyle())
             }
             detail(fingers).padding(.leading, 6)
             Spacer(minLength: 0)
         }
-        .frame(height: 24)
+        .frame(height: 22)
     }
 
     @ViewBuilder
@@ -299,13 +299,13 @@ struct GesturesView: View {
             Button(label) { feature.record(for: fingers) }
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.text)
         } else if case let .shell(command) = feature.actions[fingers] {
             TextField("open -a Safari", text: Binding(get: { command }, set: { feature.set(.shell($0), for: fingers) }))
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, design: .monospaced))
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
         }
     }
 

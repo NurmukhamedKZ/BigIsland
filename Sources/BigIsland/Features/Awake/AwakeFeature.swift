@@ -121,30 +121,28 @@ struct AwakeView: View {
             Text(feature.isOn ? feature.until.map { "Mac не уснёт до \($0.formatted(date: .omitted, time: .shortened))" } ?? "Mac не уснёт" : "Обычный сон")
                 .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
                 .foregroundStyle(feature.isOn ? Theme.accent : Theme.muted)
-            Text("Даже с закрытой крышкой — можно убрать в сумку. Экран гаснет, всё остальное работает.")
+            // Ошибка вместо описания, а не под ним: высота карточки не растёт.
+            Text(feature.error ?? "Даже с закрытой крышкой, можно убрать в сумку. Экран гаснет, всё остальное работает.")
                 .font(.system(size: 12)).tracking(-0.12)
                 .foregroundStyle(Theme.muted)
-            if let error = feature.error {
-                Text(error)
-                    .font(.system(size: 12)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
-                    .textSelection(.enabled)
-                    .lineLimit(2)
-            }
+                .textSelection(.enabled)
+                .lineLimit(2)
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 PillButton(title: feature.isOn ? "Выключить" : "Не спать", icon: feature.isOn ? "moon.fill" : "cup.and.saucer.fill",
                            primary: !feature.isOn, action: feature.toggle)
                     .disabled(feature.busy)
-                Spacer(minLength: 0)
+                    .fixedSize()
+                Spacer(minLength: 4)
                 ForEach([0, 1, 2, 4, 8], id: \.self) { h in
                     Button { feature.hours = h } label: {
                         Text(h == 0 ? "∞" : "\(h) ч")
                             .font(.system(size: 12, weight: feature.hours == h ? .semibold : .regular)).tracking(-0.12)
                             .foregroundStyle(feature.hours == h ? Theme.accent : Theme.muted)
-                            .frame(minWidth: 26)
-                            .padding(.horizontal, 6).padding(.vertical, 4)
-                            .background(Capsule().fill(feature.hours == h ? Theme.tile : .clear))
+                            .fixedSize()
+                            .frame(minWidth: 18)
+                            .padding(.horizontal, 4).padding(.vertical, 4)
+                            .background(Capsule().fill(feature.hours == h ? Theme.line : .clear))
                     }
                     .buttonStyle(PressStyle())
                 }

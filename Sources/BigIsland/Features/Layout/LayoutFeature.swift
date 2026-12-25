@@ -258,13 +258,14 @@ struct LayoutView: View {
                 Text(status)
                     .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
                     .foregroundStyle(feature.enabled && feature.hasAccess ? Theme.accent : Theme.muted)
-                if !feature.frontApp.isEmpty {
+                if feature.hasAccess && !feature.frontApp.isEmpty {
                     // Клик — включить/выключить режим кода для этого приложения.
                     Button(action: feature.toggleCodeMode) {
                         Label("\(feature.frontApp) · режим кода",
                               systemImage: feature.codeMode ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 12)).tracking(-0.12)
                             .foregroundStyle(feature.codeMode ? Theme.accent : Theme.faint)
+                            .lineLimit(1)
                     }
                     .buttonStyle(PressStyle())
                 }
@@ -276,7 +277,7 @@ struct LayoutView: View {
                         .lineLimit(1)
                 }
             }
-            Text("Набрал «ghbdtn» — станет «привет». В редакторах и терминалах английский код не трогаю, Return и Tab не переводят. Двойной ⌥ — перевести последнее слово; если это моя ошибка, запомню слово.")
+            Text("Набрал «ghbdtn», станет «привет». Двойной ⌥ переводит последнее слово.")
                 .font(.system(size: 12)).tracking(-0.12)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -287,7 +288,7 @@ struct LayoutView: View {
                 }
                 PillButton(title: feature.enabled ? "Выключить" : "Включить", icon: "power",
                            primary: !feature.enabled, action: feature.toggle)
-                if !feature.exceptions.isEmpty {
+                if feature.hasAccess && !feature.exceptions.isEmpty {
                     Button("Сбросить исключения (\(feature.exceptions.count))", action: feature.clearExceptions)
                         .buttonStyle(.plain)
                         .font(.system(size: 12)).tracking(-0.12)
