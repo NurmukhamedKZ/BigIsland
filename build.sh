@@ -12,6 +12,9 @@ APP=build/BigIsland.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/BigIsland "$APP/Contents/MacOS/"
+# Шрифты формул SwiftMath: Bundle.module ищет их в Contents/Resources, без них чат падает на первой формуле.
+mkdir -p "$APP/Contents/Resources"
+cp -R .build/release/SwiftMath_SwiftMath.bundle "$APP/Contents/Resources/"
 
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

@@ -16,7 +16,7 @@ colors:
   hover: "rgba(255,255,255,0.10)"     # capsule behind a hovered button
 
 typography:
-  display-clock:   { size: 44, weight: 600, tracking: -0.5, digits: monospaced }
+  display-clock:   { size: 36, weight: 600, tracking: -0.5, digits: monospaced }
   title:           { size: 17, weight: 600, tracking: -0.374 }
   body:            { size: 14, weight: 400, tracking: -0.224 }
   body-strong:     { size: 14, weight: 600, tracking: -0.224 }

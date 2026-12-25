@@ -42,16 +42,12 @@ struct IslandView: View {
                                 model.selectedFeatureID = feature.id
                                 model.menuOpen = false
                             }
-                        } label: { status }
+                        } label: { status.id(model.flashToken) }
                         .buttonStyle(PressStyle())
+                        .animation(.easeOut(duration: 0.25), value: model.flashToken)
                     }
                 }
-                Button { NSApp.terminate(nil) } label: {
-                    Image(systemName: "power").font(.system(size: 12))
-                        .foregroundStyle(Theme.muted)
-                }
-                .buttonStyle(PressStyle())
-                .help("Закрыть BigIsland")
+                // Кнопки выхода здесь больше нет: выход — удержание в настройках «Фокуса» (или Force Quit).
             }
             .foregroundStyle(.white)
             .frame(height: model.notch.height)

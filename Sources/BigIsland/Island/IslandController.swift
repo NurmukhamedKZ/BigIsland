@@ -7,6 +7,8 @@ final class IslandModel: ObservableObject {
     @Published var selectedFeatureID: String?
     /// Открыт список фич вместо содержимого вкладки.
     @Published var menuOpen = false
+    /// Растёт, когда фича хочет вспышку бейджа в шапке (уже раскрыта другая вкладка).
+    @Published var flashToken = 0
 
     let features: [any IslandFeature]
     let notch: CGSize
@@ -47,6 +49,11 @@ final class IslandController {
     private let model: IslandModel
     private let panel: NSPanel
     private var trackTimer: Timer?
+    private var pinTimer: Timer?
+    /// Пока остров «приколот» программным показом, обычный авто-коллапс по мыши не срабатывает.
+    private var pinDeadline: Date?
+    /// true для мимолётных вспышек: по истечении сворачиваем даже под курсором.
+    private var pinForced = false
 
     private static let shadowPadding: CGFloat = 30
 
@@ -80,7 +87,57 @@ final class IslandController {
 
     func close() {
         trackTimer?.invalidate()
+        pinTimer?.invalidate()
         panel.close()
+    }
+
+    // MARK: - Программный показ (фича просит раскрыть остров на себя)
+
+    /// Раскрыть остров на фиче; с `autoCollapseAfter` — держать открытым это время (пин),
+    /// по истечении — вернуть обычное поведение (если курсор над островом, он остаётся).
+    /// `forceCollapse` — сворачивать по истечении даже под курсором (мимолётные вспышки).
+    func show(featureID: String, autoCollapseAfter: TimeInterval? = nil, forceCollapse: Bool = false) {
+        guard model.features.contains(where: { $0.id == featureID }) else { return }
+        withAnimation(IslandView.spring) {
+            model.selectedFeatureID = featureID
+            model.menuOpen = false
+        }
+        if !model.isExpanded { expand() }
+        schedulePin(autoCollapseAfter, forceCollapse: forceCollapse)
+    }
+
+    /// Как `show`, но только если остров сейчас свёрнут; иначе — вспышка бейджа этой фичи в шапке.
+    func showIfCollapsed(featureID: String, autoCollapseAfter: TimeInterval? = nil) {
+        if model.isExpanded {
+            if model.selectedFeatureID != featureID { model.flashToken += 1 }
+        } else {
+            show(featureID: featureID, autoCollapseAfter: autoCollapseAfter)
+        }
+    }
+
+    private func schedulePin(_ seconds: TimeInterval?, forceCollapse: Bool = false) {
+        pinTimer?.invalidate()
+        pinTimer = nil
+        pinForced = forceCollapse
+        guard let seconds else { pinDeadline = nil; return }
+        pinDeadline = Date().addingTimeInterval(seconds)
+        let timer = Timer(fire: pinDeadline!, interval: 0, repeats: false) { _ in
+            MainActor.assumeIsolated { [weak self] in self?.pinExpired() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pinTimer = timer
+    }
+
+    private func pinExpired() {
+        pinDeadline = nil
+        pinTimer = nil
+        let forced = pinForced
+        pinForced = false
+        guard model.isExpanded, NSEvent.pressedMouseButtons == 0 else { return }
+        if forced || !expandedRect.contains(NSEvent.mouseLocation) {
+            collapse()
+        }
+        // Иначе курсор над островом: пин снят, дальше работает обычное наведение.
     }
 
     // MARK: - Наведение
@@ -112,6 +169,14 @@ final class IslandController {
     }
 
     private func checkMouseLeft() {
+        // Приколот программным показом — не сворачиваем, пока не истёк дедлайн пина.
+        if let deadline = pinDeadline {
+            if Date() < deadline { return }
+            pinDeadline = nil
+            pinForced = false
+            pinTimer?.invalidate()
+            pinTimer = nil
+        }
         // Зажатая кнопка = идёт drag скриншота, не закрываем.
         guard NSEvent.pressedMouseButtons == 0, !expandedRect.contains(NSEvent.mouseLocation) else { return }
         collapse()
@@ -120,6 +185,10 @@ final class IslandController {
     private func collapse() {
         trackTimer?.invalidate()
         trackTimer = nil
+        pinTimer?.invalidate()
+        pinTimer = nil
+        pinDeadline = nil
+        pinForced = false
         panel.ignoresMouseEvents = true
         model.isExpanded = false
         model.menuOpen = false
@@ -148,10 +217,14 @@ final class IslandController {
 final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
+    /// ⌘V раньше текстового поля: true — вставку забрали (картинка в чат).
+    var onPaste: (() -> Bool)?
+
     /// У приложения нет меню «Правка», поэтому ⌘V/⌘C/⌘X/⌘A/⌘Z сами не доходят до текстового поля.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         // Коды клавиш, а не символы: на русской раскладке ⌘V даёт «м».
+        if flags == .command, event.keyCode == 9, onPaste?() == true { return true }
         let action: Selector? = switch (flags, event.keyCode) {
         case (.command, 9): #selector(NSText.paste(_:))
         case (.command, 8): #selector(NSText.copy(_:))

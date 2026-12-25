@@ -6,6 +6,8 @@ enum GestureAction: Codable, Equatable {
     case middleClick
     case keys(code: UInt16, flags: UInt64, label: String)
     case shell(String)
+    /// Показать/спрятать окно чата у курсора (`ChatWindow`).
+    case chat
 }
 
 /// Касание (tap) несколькими пальцами по кадрам тачпада. Отдельно от MultitouchSupport, чтобы selftest гонял кадры.
@@ -102,7 +104,7 @@ final class GesturesFeature: ObservableObject, IslandFeature {
     private static let key = "gestures.actions"
     fileprivate static weak var shared: GesturesFeature?
 
-    @Published private(set) var actions: [Int: GestureAction] = [3: .middleClick]
+    @Published private(set) var actions: [Int: GestureAction] = [3: .middleClick, 4: .chat]
     @Published private(set) var hasAccess = AXIsProcessTrusted()
     /// Для какого числа пальцев ждём сочетание клавиш.
     @Published private(set) var recording: Int?
@@ -184,6 +186,8 @@ final class GesturesFeature: ObservableObject, IslandFeature {
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
             process.arguments = ["-lc", command]
             do { try process.run() } catch { NSLog("BigIsland: жест не запустил команду: \(error)") }
+        case .chat:
+            ChatWindow.shared.toggle()
         case nil:
             break
         }
@@ -239,7 +243,7 @@ struct GesturesView: View {
     @ObservedObject var feature: GesturesFeature
 
     private enum Kind: String, CaseIterable {
-        case none = "Нет", middle = "Средняя кнопка", keys = "Клавиши", shell = "Команда"
+        case none = "Нет", middle = "Средняя кнопка", keys = "Клавиши", shell = "Команда", chat = "Чат"
     }
 
     var body: some View {
@@ -311,6 +315,7 @@ struct GesturesView: View {
         case .middleClick: return .middle
         case .keys: return .keys
         case .shell: return .shell
+        case .chat: return .chat
         case nil: return .none
         }
     }
@@ -323,6 +328,7 @@ struct GesturesView: View {
         case .shell:
             if case .shell = feature.actions[fingers] { return }
             feature.set(.shell(""), for: fingers)
+        case .chat: feature.set(.chat, for: fingers)
         }
     }
 

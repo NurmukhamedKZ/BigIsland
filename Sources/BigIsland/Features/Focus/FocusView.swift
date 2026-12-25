@@ -1,0 +1,707 @@
+import SwiftUI
+
+struct FocusView: View {
+    @ObservedObject var feature: FocusFeature
+    @State private var showSettings = false
+
+    var body: some View {
+        VStack(spacing: 10) {
+            // Ожидание старта — баннер над обычным экраном: статистика и настройки остаются доступны.
+            if feature.pendingStart {
+                StartBanner(feature: feature)
+            }
+            Group {
+                if showSettings {
+                    SettingsScreen(feature: feature) { showSettings = false }
+                } else {
+                    HStack(alignment: .top, spacing: 18) {
+                        TodayPanel(feature: feature) { showSettings = true }
+                            .frame(width: 248, alignment: .leading)
+                        Rectangle().fill(Theme.hairline).frame(width: 1)
+                        FocusCalendar(feature: feature)
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Полоска прогресса. Свой Capsule: системный ProgressView в неактивном окне (панель не key) рисуется серым.
+private struct ProgressBar: View {
+    let value: Double
+    var height: CGFloat = 4
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.tile)
+                Capsule().fill(Theme.accent).frame(width: geo.size.width * min(max(value, 0), 1))
+            }
+        }
+        .frame(height: height)
+    }
+}
+
+// MARK: - Начало обучения (pending-гейт автостарта)
+
+private struct StartBanner: View {
+    @ObservedObject var feature: FocusFeature
+
+    var body: some View {
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "рабочее приложение"
+        HStack(spacing: 10) {
+            Image(systemName: "play.circle.fill").font(.system(size: 17))
+                .foregroundStyle(Theme.accent)
+            Text("Начать обучение?")
+                .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
+                .foregroundStyle(.white)
+            Text("\(app) · пока не нажмёшь, время не идёт")
+                .font(.system(size: 12)).tracking(-0.12)
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            PillButton(title: "Начать", icon: "play.fill", primary: true, action: feature.confirmPendingStart)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 5)
+        .background(Capsule().fill(Theme.tile))
+    }
+}
+
+// MARK: - Сегодня
+
+private struct TodayPanel: View {
+    @ObservedObject var feature: FocusFeature
+    var onSettings: () -> Void
+
+    var body: some View {
+        let now = feature.tickNow
+        let today = feature.today
+        let overrideLeft = feature.overrideUntil.map { max(0, $0.timeIntervalSince(now)) } ?? 0
+        let cooldownLeft = feature.cooldownUntil.map { max(0, $0.timeIntervalSince(now)) } ?? 0
+        let canOverride = feature.canOverride(now: now)
+        let target = feature.settings.deepTargetSec
+        let st = status(overrideLeft: overrideLeft)
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(st.text)
+                    .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
+                    .foregroundStyle(st.color)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button(action: onSettings) {
+                    Image(systemName: "gearshape").font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                        .padding(6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .help("Настройки Фокуса")
+                .accessibilityLabel("Настройки Фокуса")
+            }
+
+            // Число, его цель и подпись — одним блоком.
+            HStack(alignment: .lastTextBaseline, spacing: 6) {
+                Text(clock(today.deep))
+                    .font(.system(size: 36, weight: .semibold)).tracking(-0.5)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                Text("из \(hours(target))")
+                    .font(.system(size: 12)).tracking(-0.12)
+                    .foregroundStyle(Theme.muted)
+            }
+            ProgressBar(value: today.deep / max(target, 1))
+            HStack(spacing: 6) {
+                Text("Глубокая работа")
+                    .font(.system(size: 12)).tracking(-0.12)
+                    .foregroundStyle(Theme.muted)
+                if feature.streakDays > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "flame.fill").font(.system(size: 10))
+                        Text("\(feature.streakDays) дн.")
+                            .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
+                    }
+                    .foregroundStyle(Theme.accent)
+                    .help("Серия дней с выполненной целью")
+                }
+                Spacer(minLength: 0)
+                Text("соцсети \(duration(today.social))")
+                    .font(.system(size: 12)).tracking(-0.12)
+                    .foregroundStyle(Theme.faint)
+            }
+
+            // Ручной помодоро-секундомер: идущая учёба тоже копит глубокую работу.
+            PomodoroStrip(feature: feature)
+
+            if feature.firefoxWarning {
+                Text("Не могу опознать вкладку Firefox")
+                    .font(.system(size: 11)).tracking(-0.12)
+                    .foregroundStyle(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+
+            HoldButton(
+                title: overrideTitle(canOverride: canOverride, overrideLeft: overrideLeft, cooldownLeft: cooldownLeft),
+                icon: "hand.tap",
+                holdSeconds: feature.settings.overrideHoldSec,
+                enabled: canOverride
+            ) {
+                feature.grantOverrideFromUI()
+            }
+
+            if !feature.pendingStart {
+                Text("блоков \(today.blocked) · пауз \(today.overrides)")
+                    .font(.system(size: 11)).tracking(-0.12)
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .leading)
+    }
+
+    /// Почему часы идут или стоят: одна строка, без догадок.
+    private func status(overrideLeft: TimeInterval) -> (text: String, color: Color) {
+        if overrideLeft > 0 { return ("Пауза идёт", Theme.muted) }
+        if feature.pendingStart { return ("Ждёт старта", Theme.accent) }
+        if feature.phase == .rest { return ("Отдых · глубокая не считается", Theme.muted) }
+        switch feature.kind {
+        case .distractor: return (feature.graceEndsAt != nil ? "Отвлечение · скоро блок" : "Заблокировано", Theme.muted)
+        case .unknown: return ("Firefox · вкладка не видна", Theme.muted)
+        case .work, .neutral:
+            switch feature.phase {
+            case .idle: return ("Не начато", Theme.muted)
+            case .rest: return ("Отдых", Theme.muted)
+            case .study:
+                if feature.hidIdle > 120 { return ("Пауза · нет ввода", Theme.muted) }
+                if feature.kind == .neutral { return ("Пауза · другое приложение", Theme.muted) }
+                return ("Идёт глубокая работа", Theme.accent)
+            }
+        }
+    }
+
+    private func overrideTitle(canOverride: Bool, overrideLeft: TimeInterval, cooldownLeft: TimeInterval) -> String {
+        if overrideLeft > 0 { return "Пауза идёт · \(countdown(overrideLeft))" }
+        if cooldownLeft > 0.5 { return "Следующая пауза через \(countdown(cooldownLeft))" }
+        return "Удерживай \(Int(feature.settings.overrideHoldSec)) с — пауза \(Int(feature.settings.overridePassSec)) с"
+    }
+}
+
+// MARK: - Ручной секундомер (бывший Pomodoro)
+
+private struct PomodoroStrip: View {
+    @ObservedObject var feature: FocusFeature
+
+    var body: some View {
+        let phase = feature.phase
+        let studying = phase == .study
+
+        VStack(alignment: .leading, spacing: 5) {
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(phase == .idle ? "Сессия" : (studying ? "Учёба" : "Отдых"))
+                        .font(.system(size: 11, weight: .semibold)).tracking(-0.12)
+                        .foregroundStyle(studying ? Theme.accent : Theme.muted)
+                    HStack(alignment: .lastTextBaseline, spacing: 5) {
+                        Text(clock(feature.phaseClock))
+                            .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
+                            .monospacedDigit()
+                            .foregroundStyle(phase == .idle ? Theme.faint : .white)
+                        Text(caption)
+                            .font(.system(size: 11)).tracking(-0.12)
+                            .foregroundStyle(Theme.faint)
+                    }
+                }
+                Spacer(minLength: 0)
+                if studying {
+                    PillButton(title: "Отдых", icon: "cup.and.saucer.fill", primary: false, action: feature.finishStudy)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    PillButton(title: "Учиться", icon: "play.fill", primary: true, action: feature.startStudy)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                if phase != .idle {
+                    Button(action: feature.resetCycle) {
+                        Image(systemName: "arrow.counterclockwise").font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .help("Сбросить цикл")
+                    .accessibilityLabel("Сбросить цикл")
+                }
+            }
+            if phase != .idle {
+                ProgressBar(value: feature.phaseProgress, height: 3)
+            }
+        }
+    }
+
+    /// Подпись к часам сессии: цель или «осталось» (в отдыхе часы считают вниз, как верхняя плашка).
+    private var caption: String {
+        switch feature.phase {
+        case .idle: "цель \(Int(FocusFeature.studyTarget / 60)) мин"
+        case .study: "/ \(clock(FocusFeature.studyTarget))"
+        case .rest: "осталось"
+        }
+    }
+}
+
+// MARK: - Статус в шапке острова
+
+struct FocusBadge: View {
+    @ObservedObject var feature: FocusFeature
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if feature.phase != .idle {
+                let studying = feature.phase == .study
+                HStack(spacing: 4) {
+                    Image(systemName: studying ? "book.fill" : "cup.and.saucer.fill").font(.system(size: 10))
+                    Text(studying ? "Учёба" : "Отдых")
+                    Text(clock(feature.phaseClock)).monospacedDigit()
+                }
+                .foregroundStyle(studying ? Theme.accent : Theme.muted)
+            }
+            HStack(spacing: 4) {
+                if feature.firefoxWarning {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10))
+                        .foregroundStyle(Theme.accent)
+                }
+                Image(systemName: "shield.fill").font(.system(size: 10))
+                Text(duration(feature.today.deep)).monospacedDigit()
+            }
+            .foregroundStyle(Theme.accent)
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .tracking(-0.12)
+        .fixedSize()
+    }
+}
+
+// MARK: - Плашка в правом верхнем углу экрана
+
+/// Одна плашка на два режима: обратный отсчёт отдыха в фазе rest и grace
+/// «имя приложения · время» перед блокировкой. Окно само прячется в updatePillWindow.
+/// Последние 10 с grace плашка заливается синим: срочность без второго акцентного цвета.
+struct TopPillView: View {
+    @ObservedObject var feature: FocusFeature
+
+    var body: some View {
+        let graceLeft = feature.graceEndsAt.map { max(0, $0.timeIntervalSince(feature.tickNow)) } ?? 0
+        let restLeft = feature.restEndsAt.map { max(0, $0.timeIntervalSince(feature.tickNow)) } ?? 0
+        let showGrace = feature.phase != .rest && graceLeft > 0
+        let urgent = showGrace && graceLeft <= 10
+        HStack(spacing: 6) {
+            if showGrace {
+                Image(systemName: "shield.fill").font(.system(size: 13))
+                Text(feature.graceTitle).font(.system(size: 14, weight: .semibold)).tracking(-0.224)
+                Text(countdown(graceLeft)).font(.system(size: 14, weight: .semibold)).tracking(-0.224).monospacedDigit()
+            } else {
+                Image(systemName: "cup.and.saucer.fill").font(.system(size: 13))
+                Text("Отдых").font(.system(size: 14, weight: .semibold)).tracking(-0.224)
+                Text(countdown(restLeft)).font(.system(size: 14, weight: .semibold)).tracking(-0.224).monospacedDigit()
+            }
+        }
+        .foregroundStyle(urgent ? .white : Theme.accent)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(Capsule().fill(urgent ? Theme.action : Color.black.opacity(0.92)))
+        .frame(width: 220, height: 40)
+    }
+}
+
+// MARK: - Календарь месяца
+
+private struct FocusCalendar: View {
+    @ObservedObject var feature: FocusFeature
+    @State private var month = Date()
+    @State private var editing: Date?
+    @State private var hours = ""
+    @State private var minutes = ""
+    @FocusState private var hoursFocused: Bool
+
+    private static let calendar: Calendar = {
+        var c = Calendar(identifier: .iso8601)
+        c.timeZone = .current
+        return c
+    }()
+    private static let monthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "LLLL"
+        return f
+    }()
+
+    var body: some View {
+        let cal = Self.calendar
+        let first = cal.date(from: cal.dateComponents([.year, .month], from: month))!
+        let gridStart = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: first))!
+        let dates = (0..<42).map { cal.date(byAdding: .day, value: $0, to: gridStart)! }
+        let monthWin = dates.filter { cal.isDate($0, equalTo: first, toGranularity: .month) }
+            .filter { (feature.days[FocusFeature.dayKey($0, calendar: cal)]?.deep ?? 0) >= feature.settings.deepTargetSec }.count
+
+        // Строка целиком из соседнего месяца не нужна: место уходит под двухстрочные ячейки.
+        let rowCount = (0..<6).filter { r in
+            (0..<7).contains { cal.isDate(dates[r * 7 + $0], equalTo: first, toGranularity: .month) }
+        }.count
+
+        VStack(spacing: 4) {
+            if let editing {
+                editor(editing)
+            } else {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(Self.monthFormatter.string(from: first).capitalized) \(String(cal.component(.year, from: first)))")
+                    .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
+                Text("дней в цели: \(monthWin)")
+                    .font(.system(size: 12)).tracking(-0.12).foregroundStyle(Theme.faint)
+                Spacer()
+                navButton("chevron.left") { shift(-1) }
+                Button { month = Date() } label: {
+                    Text("Сегодня").font(.system(size: 12)).tracking(-0.12)
+                        .foregroundStyle(Theme.accent)
+                }.buttonStyle(PressStyle())
+                navButton("chevron.right") { shift(1) }
+            }
+            }
+
+            Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+                GridRow {
+                    ForEach(["нед", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], id: \.self) { name in
+                        Text(name).font(.system(size: 10)).foregroundStyle(Theme.faint)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                Rectangle().fill(Theme.hairline).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                ForEach(0..<rowCount, id: \.self) { row in
+                    GridRow {
+                        let week = dates[row * 7]
+                        Text(String(cal.component(.weekOfYear, from: week)))
+                            .font(.system(size: 10)).monospacedDigit().foregroundStyle(Theme.faint)
+                        ForEach(0..<7, id: \.self) { col in
+                            dayCell(dates[row * 7 + col], month: first)
+                        }
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    /// Ячейка: номер дня мелко сверху, время под ним. Три уровня: пусто / есть время / ≥ половины цели / цель.
+    private func dayCell(_ date: Date, month: Date) -> some View {
+        let cal = Self.calendar
+        let seconds = feature.days[FocusFeature.dayKey(date, calendar: cal)]?.deep ?? 0
+        let has = seconds >= 60
+        let target = feature.settings.deepTargetSec
+        let win = seconds >= target
+        let half = seconds >= target / 2
+        let isToday = cal.isDateInToday(date)
+        let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
+        let dayColor: Color = win ? .white.opacity(0.7) : (has ? Theme.muted : Theme.faint)
+        let timeColor: Color = win ? .white : (half ? Theme.accent : Theme.muted)
+        return VStack(spacing: 0) {
+            Text(String(cal.component(.day, from: date)))
+                .font(.system(size: has ? 10 : 11)).monospacedDigit()
+                .foregroundStyle(dayColor)
+            if has {
+                Text(compact(seconds))
+                    .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(timeColor)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 26)
+        .background(shape.fill(win ? Theme.action : (half ? Theme.tile : .clear)))
+        .overlay(shape.strokeBorder(isToday ? Theme.accent : .clear, lineWidth: 2))
+        .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? .white : .clear, lineWidth: 1))
+        .opacity(cal.isDate(date, equalTo: month, toGranularity: .month) ? 1 : 0.35)
+        .contentShape(shape)
+        .onTapGesture(count: 2) { beginEdit(date) }
+        .help("Двойной клик — изменить время дня")
+    }
+
+    private func beginEdit(_ date: Date) {
+        let m = Int(feature.days[FocusFeature.dayKey(date, calendar: Self.calendar)]?.deep ?? 0) / 60
+        hours = String(m / 60)
+        minutes = String(m % 60)
+        editing = date
+        NSApp.currentEvent?.window?.makeKey() // иначе клавиатура не дойдёт до панели
+        hoursFocused = true
+    }
+
+    private func commit(_ date: Date) {
+        let h = Int(hours.trimmingCharacters(in: .whitespaces)) ?? 0
+        let m = Int(minutes.trimmingCharacters(in: .whitespaces)) ?? 0
+        let seconds = TimeInterval(min(max(h * 60 + m, 0), 24 * 60) * 60)
+        feature.setDeep(seconds, on: FocusFeature.dayKey(date, calendar: Self.calendar))
+        editing = nil
+    }
+
+    private func editor(_ date: Date) -> some View {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "ru_RU")
+        fmt.dateFormat = "d MMMM"
+        return HStack(spacing: 6) {
+            Text(fmt.string(from: date))
+                .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
+            Spacer()
+            field($hours, unit: "ч").focused($hoursFocused)
+            field($minutes, unit: "м")
+            navButton("checkmark") { commit(date) }
+            navButton("xmark") { editing = nil }
+        }
+        .onExitCommand { editing = nil }
+    }
+
+    private func field(_ text: Binding<String>, unit: String) -> some View {
+        HStack(spacing: 2) {
+            TextField("0", text: text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                .multilineTextAlignment(.trailing).frame(width: 24)
+                .onSubmit { if let editing { commit(editing) } }
+            Text(unit).font(.system(size: 12)).tracking(-0.12).foregroundStyle(Theme.faint)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+    }
+
+    private func shift(_ months: Int) { month = Self.calendar.date(byAdding: .month, value: months, to: month)! }
+    private func navButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.accent).frame(width: 22, height: 22)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(icon == "checkmark" ? "Сохранить" : (icon == "xmark" ? "Отмена" : (icon == "chevron.left" ? "Назад" : "Вперёд")))
+    }
+}
+
+// MARK: - Настройки
+
+private struct SettingsScreen: View {
+    @ObservedObject var feature: FocusFeature
+    var onBack: () -> Void
+    @State private var targetText = ""
+    @FocusState private var targetFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .padding(6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Назад")
+                Text("Настройки Фокуса")
+                    .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
+                    .foregroundStyle(.white)
+                Spacer(minLength: 0)
+                Text("применяются сразу")
+                    .font(.system(size: 11)).tracking(-0.12)
+                    .foregroundStyle(Theme.faint)
+            }
+            .padding(.bottom, 2)
+            HStack(spacing: 6) {
+                label("Считать работой")
+                chip("cmux", on: feature.settings.workApps.contains("com.cmuxterm.app")) { on in feature.setWorkApp("com.cmuxterm.app", enabled: on) }
+                chip("Obsidian", on: feature.settings.workApps.contains("md.obsidian")) { on in feature.setWorkApp("md.obsidian", enabled: on) }
+                chip("Claude Duet", on: feature.settings.workApps.contains("com.anthropic.aibo.macOS")) { on in feature.setWorkApp("com.anthropic.aibo.macOS", enabled: on) }
+                chip("Firefox", on: feature.settings.workApps.contains(FocusFeature.firefoxBundle)) { on in feature.setWorkApp(FocusFeature.firefoxBundle, enabled: on) }
+            }
+            HStack(spacing: 6) {
+                label("Блокировать")
+                chip("Telegram", on: feature.settings.distractorApps.contains("ru.keepcoder.Telegram")) { on in feature.setDistractorApp("ru.keepcoder.Telegram", enabled: on) }
+                chip("WhatsApp", on: feature.settings.distractorApps.contains("net.whatsapp.WhatsApp")) { on in feature.setDistractorApp("net.whatsapp.WhatsApp", enabled: on) }
+                chip("YouTube", on: feature.settings.blockedSites.contains("youtube")) { on in feature.setBlockedSite("youtube", enabled: on) }
+                chip("LinkedIn", on: feature.settings.blockedSites.contains("linkedin")) { on in feature.setBlockedSite("linkedin", enabled: on) }
+                chip("WA web", on: feature.settings.blockedSites.contains("whatsappWeb")) { on in feature.setBlockedSite("whatsappWeb", enabled: on) }
+                chip("TG web", on: feature.settings.blockedSites.contains("telegramWeb")) { on in feature.setBlockedSite("telegramWeb", enabled: on) }
+            }
+            HStack(spacing: 6) {
+                label("Цель")
+                field($targetText, title: "мин в день")
+                chip(feature.settings.soundEnabled ? "Звук" : "Без звука",
+                     icon: feature.settings.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                     on: feature.settings.soundEnabled) { on in feature.setSoundEnabled(on) }
+            }
+            Spacer(minLength: 0)
+            // Необратимое действие — отдельно от обычных настроек.
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            HStack(spacing: 8) {
+                label("Выход")
+                HoldButton(title: "Удерживай 10 с — выйти из BigIsland", icon: "power", holdSeconds: 10, enabled: true, small: true) {
+                    feature.quitApp()
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .onAppear {
+            targetText = String(Int(feature.settings.deepTargetSec / 60))
+        }
+        // Значение не должно теряться, если закрыть остров, не нажав Enter.
+        .onChange(of: targetFocused) { _, focused in if !focused { commitTarget() } }
+        .onDisappear(perform: commitTarget)
+    }
+
+    private func commitTarget() {
+        if let v = Double(targetText.trimmingCharacters(in: .whitespaces)), v >= 1 {
+            feature.setDeepTarget(minutes: min(v, 24 * 60))
+        }
+        targetText = String(Int(feature.settings.deepTargetSec / 60))
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .semibold)).tracking(-0.12)
+            .foregroundStyle(Theme.faint)
+    }
+
+    private func chip(_ title: String, icon: String? = nil, on: Bool, action: @escaping (Bool) -> Void) -> some View {
+        Button { action(!on) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 10))
+                if let icon { Image(systemName: icon).font(.system(size: 10)) }
+                Text(title).font(.system(size: 12)).tracking(-0.12).lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(on ? .white : Theme.muted)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Capsule().fill(on ? Theme.tile : .clear))
+            .overlay(Capsule().strokeBorder(on ? .clear : Theme.hairline, lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func field(_ text: Binding<String>, title: String) -> some View {
+        HStack(spacing: 5) {
+            TextField("", text: text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .frame(width: 34)
+                .focused($targetFocused)
+                .onSubmit(commitTarget)
+            Text(title).font(.system(size: 11)).tracking(-0.12).foregroundStyle(Theme.faint)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+        // Вся плашка — зона клика, а не только 34 pt поля.
+        .contentShape(Rectangle())
+        .onTapGesture {
+            NSApp.currentEvent?.window?.makeKey() // иначе клавиатура не дойдёт до панели
+            targetFocused = true
+        }
+    }
+}
+
+// MARK: - Кнопка с удержанием
+
+/// Нажатие и удержание `holdSeconds` — срабатывает. Отпустил раньше — просто сброс прогресса.
+struct HoldButton: View {
+    let title: String
+    var icon: String? = nil
+    let holdSeconds: TimeInterval
+    let enabled: Bool
+    var small = false
+    let action: () -> Void
+
+    @State private var pressStart: Date?
+    @State private var fired = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.05)) { _ in
+            GeometryReader { geo in
+                let progress = progressNow
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.tile)
+                    Capsule().fill(Theme.action)
+                        .frame(width: max(0, geo.size.width * progress), alignment: .leading)
+                        .opacity(enabled ? 0.85 : 0)
+                    HStack(spacing: 6) {
+                        if let icon { Image(systemName: icon).font(.system(size: small ? 10 : 12)) }
+                        Text(title)
+                            .font(.system(size: small ? 11 : 12, weight: .semibold)).tracking(-0.12)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .foregroundStyle(enabled ? .white : Theme.faint)
+                    .padding(.horizontal, 12).padding(.vertical, small ? 5 : 7)
+                }
+                .frame(width: geo.size.width, height: small ? 26 : 32)
+                .clipShape(Capsule())
+            }
+            .frame(height: small ? 26 : 32)
+            .frame(maxWidth: small ? 280 : .infinity)
+            .opacity(enabled ? 1 : 0.45)
+            .gesture(drag)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityHint("Нажмите и удерживайте")
+            .accessibilityAddTraits(.isButton)
+            // Неподвижно зажатая мышь не генерирует drag-событий: прогресс проверяем по таймеру.
+            .onReceive(Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()) { _ in checkHold() }
+        }
+    }
+
+    private func checkHold() {
+        if !fired, progressNow >= 1 {
+            fired = true
+            action()
+        }
+    }
+
+    private var progressNow: Double {
+        guard let pressStart, enabled, !fired else { return 0 }
+        return min(1, Date().timeIntervalSince(pressStart) / max(holdSeconds, 0.1))
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                if pressStart == nil { pressStart = Date(); fired = false }
+                checkHold()
+            }
+            .onEnded { _ in
+                pressStart = nil
+                fired = false
+            }
+    }
+}
+
+// MARK: - Форматирование
+
+private func clock(_ seconds: TimeInterval) -> String {
+    let s = max(0, Int(seconds))
+    return s >= 3600
+        ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        : String(format: "%d:%02d", s / 60, s % 60)
+}
+
+private func countdown(_ seconds: TimeInterval) -> String { clock(seconds) }
+
+/// «5 ч» для круглых часов, иначе «2ч 15м»
+private func hours(_ seconds: TimeInterval) -> String {
+    let m = Int(seconds) / 60
+    return m >= 60 && m % 60 == 0 ? "\(m / 60) ч" : duration(seconds)
+}
+
+/// «2ч15м», «45м»
+private func duration(_ seconds: TimeInterval) -> String {
+    let m = Int(seconds) / 60
+    return m >= 60 ? "\(m / 60)ч \(m % 60)м" : "\(m)м"
+}
+
+private func compact(_ seconds: TimeInterval) -> String {
+    let m = Int(seconds) / 60
+    return m >= 60 ? "\(m / 60)ч\(String(format: "%02d", m % 60))м" : "\(m)м"
+}

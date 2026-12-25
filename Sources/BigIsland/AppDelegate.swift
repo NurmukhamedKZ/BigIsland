@@ -6,13 +6,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Реестр фич. Добавить фичу — одна строка, убрать — удалить строку.
     let features: [any IslandFeature] = [
         ScreenshotsFeature(),
-        PomodoroFeature(),
+        FocusFeature(),
         TypeClipFeature(),
         SpeechFeature(),
         LayoutFeature(),
         AwakeFeature(),
         MixerFeature(),
         GesturesFeature(),
+        FormFeature(),
     ]
 
     private var islands: [IslandController] = []
@@ -59,5 +60,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func buildIslands() {
         islands.forEach { $0.close() }
         islands = NSScreen.screens.map { IslandController(screen: $0, features: features) }
+        // Фичам острова не видны при start(): даём Фокусу способ программно раскрывать остров.
+        guard let focus = features.compactMap({ $0 as? FocusFeature }).first else { return }
+        focus.showIsland = { [weak self] featureID, autoCollapse, point, forceExpand, forceCollapse in
+            MainActor.assumeIsolated { self?.showIsland(featureID: featureID, autoCollapse: autoCollapse, point: point, forceExpand: forceExpand, forceCollapse: forceCollapse) }
+        }
+        focus.showIslandIfCollapsed = { [weak self] featureID, autoCollapse, point in
+            MainActor.assumeIsolated { self?.showIsland(featureID: featureID, autoCollapse: autoCollapse, point: point, forceExpand: false, forceCollapse: false) }
+        }
+    }
+
+    /// Остров нужного экрана: по точке события, иначе по положению мыши, иначе первый.
+    private func island(at point: CGPoint?) -> IslandController? {
+        if let point, let island = islands.first(where: { $0.screen.frame.contains(point) }) { return island }
+        let mouse = NSEvent.mouseLocation
+        return islands.first(where: { $0.screen.frame.contains(mouse) }) ?? islands.first
+    }
+
+    private func showIsland(featureID: String, autoCollapse: TimeInterval?, point: CGPoint?, forceExpand: Bool, forceCollapse: Bool) {
+        guard let island = island(at: point) else { return }
+        if forceExpand {
+            island.show(featureID: featureID, autoCollapseAfter: autoCollapse, forceCollapse: forceCollapse)
+        } else {
+            island.showIfCollapsed(featureID: featureID, autoCollapseAfter: autoCollapse)
+        }
     }
 }

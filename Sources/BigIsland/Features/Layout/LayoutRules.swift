@@ -78,11 +78,28 @@ enum LayoutRules {
            !exceptions.contains(word.lowercased()), !exceptions.contains(other.lowercased()) {
             return true
         }
+        // «СУЩ» → «CEO»: русское прочтение — слово («сущ.»), но капсом это аббревиатура; строчное «сущ» не трогаем.
+        if to == "en", word.count == 3, word == word.uppercased(), word != word.lowercased(),
+           capsAbbreviations.contains(other.lowercased()),
+           !exceptions.contains(word.lowercased()), !exceptions.contains(other.lowercased()) {
+            return true
+        }
+        // «фккфн_тгь» → «array_num»: кириллицу через `_` по-русски не пишут, это идентификатор — словарь не спрашиваем
+        // («мфд_шв» → «val_id»). Остаётся только то, где каждая часть — русское слово («имя_файла»).
+        if to == "en", other.range(of: #"^[A-Za-z][A-Za-z0-9]*(_[A-Za-z0-9]+)+$"#, options: .regularExpression) != nil,
+           !word.split(separator: "_").allSatisfy({ isWord(String($0), lang: from) }),
+           !exceptions.contains(word.lowercased()), !exceptions.contains(other.lowercased()) {
+            return true
+        }
         guard word.count >= 2, other.count >= 2, other.allSatisfy(\.isLetter),
               !exceptions.contains(word.lowercased()), !exceptions.contains(other.lowercased()) else { return false }
         // Набирали латиницей код: `a.b`, `x[i]`, `getUser`, `fn` — не наше дело.
         if code, from == "en", word != typed || word.count < 3 || !word.allSatisfy(\.isLetter) || isCamel(word) {
             return false
+        }
+        // «tot» → «еще»: «tot» есть в английском словаре, но обычно это «еще» не в той раскладке.
+        if from == "en", to == "ru", forcedEnToRu[word.lowercased()] == other.lowercased() {
+            return true
         }
         // «,fu» — это «баг»: в английской раскладке `,` — русская «б», так что со знаками внутри это не слово.
         guard !(word.allSatisfy(\.isLetter) && isWord(word, lang: from)) else { return false }
@@ -178,13 +195,20 @@ enum LayoutRules {
         word.dropFirst().contains { $0.isUppercase } && word != word.uppercased()
     }
 
+    /// Аббревиатуры, чьё русское прочтение — слово: переключаем только если набрано капсом.
+    private static let capsAbbreviations: Set<String> = ["ceo", "ctr"]
+
+    /// Слова из английского словаря, которые при наборе латиницей переключаем на русское прочтение.
+    private static let forcedEnToRu: [String: String] = ["tot": "еще"]
+
     // ponytail: короткие слова и термины — ручные списки; расширять, когда что-то конкретное не переключается.
     private static let shortWords: [String: Set<String>] = [
         "ru": ["не", "на", "то", "по", "но", "за", "из", "от", "до", "он", "же", "мы", "вы", "ты", "да", "ну", "уж", "ок",
                "ли", "бы", "её", "их", "ей", "им", "ко", "со", "во", "об", "че", "хм"],
         "en": ["to", "of", "in", "it", "is", "be", "as", "at", "so", "we", "he", "by", "or", "on", "do", "if", "me",
                "my", "up", "an", "go", "no", "us", "am", "hi", "ok",
-               "cd", "ls", "rm", "mv", "cp", "ps", "pr", "ci"], // команды терминала: «св ..» → «cd ..», «зк» → «pr», «СШ» → «CI»
+               "cd", "ls", "rm", "mv", "cp", "ps", "pr", "ci",
+               "ui", "ux", "qa", "hr", "ai"], // аббревиатуры: «ЬКК» → «MRR»; команды терминала: «св ..» → «cd ..», «зк» → «pr», «СШ» → «CI»
     ]
 
     /// Слова, которых нет в системном словаре, но которые печатают постоянно.
@@ -194,7 +218,9 @@ enum LayoutRules {
             api async await bash brew cli config css csv curl docker env git github gitlab grep html http https ios
             json jwt kubectl localhost macos nginx npm npx pnpm postgres regex repo sdk sql ssh sudo swift swiftui
             tmux url utf vscode xcode yaml yml zsh claude cursor typescript javascript nodejs frontend backend
-            pwd mkdir rmdir chmod chown pip vercel mvp vps ashekey worktree e2e k8s i18n b2b b2c
+            pwd mkdir rmdir chmod chown pip vercel mvp vps ashekey worktree e2e k8s i18n b2b b2c higgsfield otclick wsp
+            mrr arr cto ceo cfo coo cmo cpo kpi roi cac ltv cpc cpm cpa sla seo sem smm crm erp saas
+            mcp drex zimran nureke
             """.split(whereSeparator: \.isWhitespace).map(String.init)),
         "ru": ["баг", "баги", "бэкенд", "фронтенд", "коммит", "пуш", "мерж", "деплой", "релиз", "линтер", "кэш", "аха", "пон", "хмм"],
     ]
@@ -385,6 +411,19 @@ func layoutSelfTest() {
     precondition(toEn("e2e") && toEn("E2E") && toEn("k8s") && toEn("b2c") && !toRu("e2e")) // у2у → e2e, и2с → b2c
     check("e2e ", "e2e ")
     precondition(!toEn("e1a") && !toEn("x7q"))                               // у1ф — не термин
+    precondition(toEn("array_num") && toEn("val_id") && toEn("get_user_by_id", code: true) && toEn("i_num", code: true))  // фккфн_тгь → array_num
+    precondition(!toEn("bvz_afqkf") && !toRu("array_num") && !toRu("bvz_afqkf"))  // «имя_файла» остаётся; в русский `_` не тянем
+    precondition(toEn("higgsfield") && toEn("otclick") && toEn("MRR") && toEn("ARR") && toEn("CTO") && toEn("ui"))  // ршппыашудв, щесдшсл, ЬКК, ФКК, СЕЩ
+    precondition(!toRu("ceo") && !toRu("CEO") && !toEn("ceo") && toEn("CEO") && toEn("CTR"))  // СУЩ → CEO, а «сущ» остаётся
+    precondition(toEn("wsp") && toEn("WSP") && !toRu("wsp"))                // цыз → wsp
+    precondition(toEn("mcp") && toEn("MCP") && toEn("mcp", code: true) && !toRu("mcp")) // ьсз → mcp
+    precondition(toEn("drex") && toEn("Drex") && toEn("drex", code: true) && !toRu("drex")) // вкуч → drex
+    precondition(toEn("zimran") && toEn("Zimran") && toEn("zimran", code: true) && !toRu("zimran")) // яшькфт → zimran
+    precondition(toEn("nureke") && toEn("Nureke") && toEn("nureke", code: true) && !toRu("nureke")) // тгкулу → nureke
+    precondition(toRu("tot") && toRu("Tot") && toRu("TOT") && toRu("tot", code: true) && !toEn("tot")) // tot → еще, «еще» остаётся
+    precondition(!LayoutRules.shouldSwitch(typed: "tot", meant: "еще", from: "en", to: "ru", exceptions: ["tot"]))
+    check("tot ", "еще ")
+    check("z tot ", "я еще ")
     check("jr ", "ок ")
     check("gjy ", "пон ")
     check("[vv ", "хмм ")
@@ -399,7 +438,9 @@ func layoutSelfTest() {
     }
     precondition(!toEn("gk.c") && !toEn("foo.bar"))                          // «плюс», неизвестное расширение
     for word in ["api", "npm", "git", "json", "swift", "zsh", "kubectl", "claude", "cursor",
-                 "cd", "ls", "rm", "mv", "cp", "ps", "pwd", "mkdir", "rmdir", "chmod", "chown", "pip", "vercel", "pr", "ci", "mvp", "vps", "ashekey", "worktree", "e2e", "k8s", "i18n", "b2b", "b2c"] {
+                 "cd", "ls", "rm", "mv", "cp", "ps", "pwd", "mkdir", "rmdir", "chmod", "chown", "pip", "vercel", "pr", "ci", "mvp", "vps", "ashekey", "worktree", "e2e", "k8s", "i18n", "b2b", "b2c", "higgsfield", "otclick", "wsp",
+                 "mrr", "arr", "cto", "cfo", "coo", "cmo", "cpo", "kpi", "roi", "cac", "ltv", "cpc", "cpm", "cpa", "sla", "seo", "sem", "smm", "crm", "erp", "saas", "ui", "ux", "qa", "hr", "ai",
+                 "mcp", "drex", "zimran", "nureke"] {
         precondition(!LayoutRules.isWord(ru.translate(keys(word)), lang: "ru"), "\(word) перекрывает русское слово")
     }
 }
