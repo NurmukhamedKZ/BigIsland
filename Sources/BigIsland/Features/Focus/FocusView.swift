@@ -192,19 +192,6 @@ private struct TodayPanel: View {
                     .foregroundStyle(st.color)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                // В отдыхе всё открыто, а с пустым списком спрашивать не о чем.
-                if feature.phase != .rest, !feature.settings.distractors.isEmpty {
-                    Button(action: onAsk) {
-                        Label("Спросить", systemImage: "bubble.left.fill")
-                            .font(.system(size: 11, weight: .semibold)).tracking(-0.12)
-                            .foregroundStyle(Theme.text)
-                            .fixedSize()
-                            .padding(.horizontal, 9).padding(.vertical, 4)
-                            .overlay(Capsule().strokeBorder(Theme.press, lineWidth: 1))
-                    }
-                    .buttonStyle(PressStyle())
-                    .help("Спросить Gatekeeper, не дожидаясь блокировки")
-                }
                 Button(action: onSettings) {
                     Image(systemName: "gearshape").font(.system(size: 13))
                         .foregroundStyle(Theme.muted)
@@ -258,11 +245,27 @@ private struct TodayPanel: View {
 
             Spacer(minLength: 0)
 
-            if !feature.pendingStart {
-                Text("блоков \(today.blocked) · пауз \(today.overrides)")
-                    .font(.system(size: 11)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(1)
+            HStack(spacing: 6) {
+                if !feature.pendingStart {
+                    Text("блоков \(today.blocked) · пауз \(today.overrides)")
+                        .font(.system(size: 11)).tracking(-0.12)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                // В отдыхе всё открыто, а с пустым списком спрашивать не о чем.
+                if feature.phase != .rest, !feature.settings.distractors.isEmpty {
+                    Button(action: onAsk) {
+                        Label("Спросить", systemImage: "bubble.left.fill")
+                            .font(.system(size: 11, weight: .semibold)).tracking(-0.12)
+                            .foregroundStyle(Theme.text)
+                            .fixedSize()
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .overlay(Capsule().strokeBorder(Theme.press, lineWidth: 1))
+                    }
+                    .buttonStyle(PressStyle())
+                    .help("Спросить Gatekeeper, не дожидаясь блокировки")
+                }
             }
         }
         .frame(maxHeight: .infinity, alignment: .leading)
@@ -580,7 +583,7 @@ private struct FocusCalendar: View {
 
 private struct SettingsScreen: View {
     private enum Page: String, CaseIterable { case blocking = "Блокировка", gate = "Gatekeeper", general = "Общее" }
-    private enum Field: Hashable { case site, name, goal, target }
+    private enum Field: Hashable { case site, name, goal, deepTarget }
 
     @ObservedObject var feature: FocusFeature
     var onBack: () -> Void
@@ -619,7 +622,7 @@ private struct SettingsScreen: View {
         }
         .onAppear { targetText = String(Int(feature.settings.deepTargetSec / 60)) }
         // Значение не должно теряться, если закрыть остров, не нажав Enter.
-        .onChange(of: focus) { old, _ in if old == .target { commitTarget() } }
+        .onChange(of: focus) { old, _ in if old == .deepTarget { commitTarget() } }
         .onDisappear(perform: commitTarget)
     }
 
@@ -739,7 +742,7 @@ private struct SettingsScreen: View {
     private var general: some View {
         HStack(spacing: 6) {
             label("Цель дня")
-            input("300", text: $targetText, field: .target, width: 56)
+            input("300", text: $targetText, field: .deepTarget, width: 56)
                 .onSubmit(commitTarget)
             note("минут")
             chip(feature.settings.soundEnabled ? "Звук" : "Без звука",

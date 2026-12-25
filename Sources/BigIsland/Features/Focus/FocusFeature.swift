@@ -218,7 +218,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var phaseStart = Date()
     @Published private(set) var kind: Kind = .unknown
-    /// Предложенный автостартом старт учёбы ждёт кнопку «ОК»; учёба ещё не идёт.
+    /// Предложенный автостартом старт учёбы ждёт кнопку «Начать»; учёба ещё не идёт.
     @Published private(set) var pendingStart = false
     @Published private(set) var graceEndsAt: Date?
     @Published private(set) var restEndsAt: Date?
