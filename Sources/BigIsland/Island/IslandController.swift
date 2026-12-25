@@ -5,8 +5,6 @@ import SwiftUI
 final class IslandModel: ObservableObject {
     @Published var isExpanded = false
     @Published var selectedFeatureID: String?
-    /// Открыт список фич вместо содержимого вкладки.
-    @Published var menuOpen = false
     /// Растёт, когда фича хочет вспышку бейджа в шапке (уже раскрыта другая вкладка).
     @Published var flashToken = 0
 
@@ -16,14 +14,12 @@ final class IslandModel: ObservableObject {
 
     static let expandedWidth: CGFloat = 700
 
-    /// Размер открытого острова зависит от выбранной вкладки.
-    var expandedSize: CGSize {
-        CGSize(width: Self.expandedWidth, height: notch.height + (selectedFeature?.contentHeight ?? 150))
-    }
+    /// Высота у всех вкладок одна: иначе панель внизу уезжает из-под курсора и остров сворачивается.
+    static let contentHeight: CGFloat = 330
+    static let barHeight: CGFloat = 42
 
-    /// Под самую высокую вкладку — таким создаётся окно.
-    var maxExpandedSize: CGSize {
-        CGSize(width: Self.expandedWidth, height: notch.height + (features.map(\.contentHeight).max() ?? 150))
+    var expandedSize: CGSize {
+        CGSize(width: Self.expandedWidth, height: notch.height + Self.contentHeight + Self.barHeight)
     }
 
     /// В свёрнутом виде чуть меньше выреза, чтобы края не выглядывали.
@@ -62,8 +58,8 @@ final class IslandController {
         let notch = Self.notchSize(of: screen)
         model = IslandModel(features: features, notch: notch ?? Self.fakeNotch(of: screen), hasNotch: notch != nil)
 
-        // Окно сразу максимального размера: анимируется только форма внутри, не окно.
-        let size = model.maxExpandedSize
+        // Окно сразу размера раскрытого острова: анимируется только форма внутри, не окно.
+        let size = model.expandedSize
         let frame = screen.frame
         let rect = NSRect(
             x: frame.midX - size.width / 2 - Self.shadowPadding,
@@ -98,10 +94,7 @@ final class IslandController {
     /// `forceCollapse` — сворачивать по истечении даже под курсором (мимолётные вспышки).
     func show(featureID: String, autoCollapseAfter: TimeInterval? = nil, forceCollapse: Bool = false) {
         guard model.features.contains(where: { $0.id == featureID }) else { return }
-        withAnimation(IslandView.spring) {
-            model.selectedFeatureID = featureID
-            model.menuOpen = false
-        }
+        withAnimation(IslandView.spring) { model.selectedFeatureID = featureID }
         if !model.isExpanded { expand() }
         schedulePin(autoCollapseAfter, forceCollapse: forceCollapse)
     }
@@ -191,7 +184,6 @@ final class IslandController {
         pinForced = false
         panel.ignoresMouseEvents = true
         model.isExpanded = false
-        model.menuOpen = false
         // Клавиатура возвращается приложению, в котором работали до клика по острову.
         if panel.isKeyWindow {
             panel.orderOut(nil)

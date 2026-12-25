@@ -13,12 +13,14 @@ struct FocusView: View {
             Group {
                 if showSettings {
                     SettingsScreen(feature: feature) { showSettings = false }
+                        .card()
                 } else {
-                    HStack(alignment: .top, spacing: 18) {
+                    HStack(alignment: .top, spacing: 8) {
                         TodayPanel(feature: feature) { showSettings = true }
-                            .frame(width: 248, alignment: .leading)
-                        Rectangle().fill(Theme.hairline).frame(width: 1)
+                            .card()
+                            .frame(width: 276)
                         FocusCalendar(feature: feature)
+                            .card()
                     }
                 }
             }
@@ -36,7 +38,7 @@ private struct ProgressBar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.tile)
+                Capsule().fill(Theme.line)
                 Capsule().fill(Theme.accent).frame(width: geo.size.width * min(max(value, 0), 1))
             }
         }
@@ -56,7 +58,7 @@ private struct StartBanner: View {
                 .foregroundStyle(Theme.accent)
             Text("Начать обучение?")
                 .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.text)
             Text("\(app) · пока не нажмёшь, время не идёт")
                 .font(.system(size: 12)).tracking(-0.12)
                 .foregroundStyle(Theme.muted)
@@ -66,7 +68,7 @@ private struct StartBanner: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 5)
-        .background(Capsule().fill(Theme.tile))
+        .surface(Capsule())
     }
 }
 
@@ -106,9 +108,9 @@ private struct TodayPanel: View {
             // Число, его цель и подпись — одним блоком.
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 Text(clock(today.deep))
-                    .font(.system(size: 36, weight: .semibold)).tracking(-0.5)
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .font(.system(size: 42, weight: .light, design: .monospaced)).tracking(-3)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(Theme.text)
                 Text("из \(hours(target))")
                     .font(.system(size: 12)).tracking(-0.12)
                     .foregroundStyle(Theme.muted)
@@ -201,7 +203,7 @@ private struct PomodoroStrip: View {
         let studying = phase == .study
 
         VStack(alignment: .leading, spacing: 5) {
-            Rectangle().fill(Theme.hairline).frame(height: 1)
+            Rectangle().fill(Theme.line).frame(height: 1)
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(phase == .idle ? "Сессия" : (studying ? "Учёба" : "Отдых"))
@@ -209,12 +211,13 @@ private struct PomodoroStrip: View {
                         .foregroundStyle(studying ? Theme.accent : Theme.muted)
                     HStack(alignment: .lastTextBaseline, spacing: 5) {
                         Text(clock(feature.phaseClock))
-                            .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
-                            .monospacedDigit()
+                            .font(.system(size: 22, weight: .light, design: .monospaced)).tracking(-1)
+                                .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(phase == .idle ? Theme.faint : .white)
                         Text(caption)
                             .font(.system(size: 11)).tracking(-0.12)
                             .foregroundStyle(Theme.faint)
+                            .fixedSize()
                     }
                 }
                 Spacer(minLength: 0)
@@ -289,7 +292,7 @@ struct FocusBadge: View {
 
 /// Одна плашка на два режима: обратный отсчёт отдыха в фазе rest и grace
 /// «имя приложения · время» перед блокировкой. Окно само прячется в updatePillWindow.
-/// Последние 10 с grace плашка заливается синим: срочность без второго акцентного цвета.
+/// Последние 10 с grace плашка заливается белым: срочность без цвета.
 struct TopPillView: View {
     @ObservedObject var feature: FocusFeature
 
@@ -309,9 +312,10 @@ struct TopPillView: View {
                 Text(countdown(restLeft)).font(.system(size: 14, weight: .semibold)).tracking(-0.224).monospacedDigit()
             }
         }
-        .foregroundStyle(urgent ? .white : Theme.accent)
+        .foregroundStyle(urgent ? Theme.onAccent : Theme.text)
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(Capsule().fill(urgent ? Theme.action : Color.black.opacity(0.92)))
+        .background(Capsule().fill(urgent ? Theme.accent : Color.black.opacity(0.92)))
+        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
         .frame(width: 220, height: 40)
     }
 }
@@ -377,7 +381,7 @@ private struct FocusCalendar: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                Rectangle().fill(Theme.hairline).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                Rectangle().fill(Theme.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
                 ForEach(0..<rowCount, id: \.self) { row in
                     GridRow {
                         let week = dates[row * 7]
@@ -390,7 +394,7 @@ private struct FocusCalendar: View {
                 }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.text)
     }
 
     /// Ячейка: номер дня мелко сверху, время под ним. Три уровня: пусто / есть время / ≥ половины цели / цель.
@@ -403,8 +407,8 @@ private struct FocusCalendar: View {
         let half = seconds >= target / 2
         let isToday = cal.isDateInToday(date)
         let shape = RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
-        let dayColor: Color = win ? .white.opacity(0.7) : (has ? Theme.muted : Theme.faint)
-        let timeColor: Color = win ? .white : (half ? Theme.accent : Theme.muted)
+        let dayColor: Color = win ? Theme.onAccent.opacity(0.7) : (has ? Theme.muted : Theme.faint)
+        let timeColor: Color = win ? Theme.onAccent : (half ? Theme.accent : Theme.muted)
         return VStack(spacing: 0) {
             Text(String(cal.component(.day, from: date)))
                 .font(.system(size: has ? 10 : 11)).monospacedDigit()
@@ -415,9 +419,9 @@ private struct FocusCalendar: View {
                     .foregroundStyle(timeColor)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 26)
-        .background(shape.fill(win ? Theme.action : (half ? Theme.tile : .clear)))
-        .overlay(shape.strokeBorder(isToday ? Theme.accent : .clear, lineWidth: 2))
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
+        .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
         .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? .white : .clear, lineWidth: 1))
         .opacity(cal.isDate(date, equalTo: month, toGranularity: .month) ? 1 : 0.35)
         .contentShape(shape)
@@ -468,7 +472,7 @@ private struct FocusCalendar: View {
             Text(unit).font(.system(size: 12)).tracking(-0.12).foregroundStyle(Theme.faint)
         }
         .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
     }
 
     private func shift(_ months: Int) { month = Self.calendar.date(byAdding: .month, value: months, to: month)! }
@@ -503,7 +507,7 @@ private struct SettingsScreen: View {
                 .accessibilityLabel("Назад")
                 Text("Настройки Фокуса")
                     .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.text)
                 Spacer(minLength: 0)
                 Text("применяются сразу")
                     .font(.system(size: 11)).tracking(-0.12)
@@ -535,7 +539,7 @@ private struct SettingsScreen: View {
             }
             Spacer(minLength: 0)
             // Необратимое действие — отдельно от обычных настроек.
-            Rectangle().fill(Theme.hairline).frame(height: 1)
+            Rectangle().fill(Theme.line).frame(height: 1)
             HStack(spacing: 8) {
                 label("Выход")
                 HoldButton(title: "Удерживай 10 с — выйти из BigIsland", icon: "power", holdSeconds: 10, enabled: true, small: true) {
@@ -575,8 +579,8 @@ private struct SettingsScreen: View {
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(on ? .white : Theme.muted)
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(Capsule().fill(on ? Theme.tile : .clear))
-            .overlay(Capsule().strokeBorder(on ? .clear : Theme.hairline, lineWidth: 1))
+            .background(Capsule().fill(on ? Theme.line : .clear))
+            .overlay(Capsule().strokeBorder(on ? .clear : Theme.line, lineWidth: 1))
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -594,7 +598,7 @@ private struct SettingsScreen: View {
             Text(title).font(.system(size: 11)).tracking(-0.12).foregroundStyle(Theme.faint)
         }
         .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
         // Вся плашка — зона клика, а не только 34 pt поля.
         .contentShape(Rectangle())
         .onTapGesture {
@@ -623,10 +627,10 @@ struct HoldButton: View {
             GeometryReader { geo in
                 let progress = progressNow
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.tile)
-                    Capsule().fill(Theme.action)
+                    Capsule().fill(Theme.line)
+                    Capsule().fill(Theme.press)
                         .frame(width: max(0, geo.size.width * progress), alignment: .leading)
-                        .opacity(enabled ? 0.85 : 0)
+                        .opacity(enabled ? 1 : 0)
                     HStack(spacing: 6) {
                         if let icon { Image(systemName: icon).font(.system(size: small ? 10 : 12)) }
                         Text(title)

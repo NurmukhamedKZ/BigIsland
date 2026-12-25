@@ -342,7 +342,7 @@ struct MixerView: View {
                 .font(.system(size: 12)).tracking(-0.12)
                 .foregroundStyle(app.playing ? .white : Theme.faint)
                 .lineLimit(1)
-                .frame(width: 110, alignment: .leading)
+                .frame(width: 80, alignment: .leading)
             Button { feature.toggleMute(app.id) } label: {
                 Image(systemName: setting.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.system(size: 12))

@@ -17,7 +17,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
     let id = "focus"
     let title = "Фокус"
     let icon = "shield.fill"
-    let contentHeight: CGFloat = 278
 
     static let studyTarget: TimeInterval = 50 * 60
     static let shortRest: TimeInterval = 10 * 60
@@ -1379,14 +1378,9 @@ func focusSelfTest() {
 }
 
 func selfTest() {
-    let chunks = SpeechFeature.chunks(of: "Раз. Два два. Три три три.  \n\nЧетыре.", first: 8, rest: 16)
-    precondition(chunks == ["Раз.", "Два два.", "Три три три.", "Четыре."], "\(chunks)")
-    let long = SpeechFeature.chunks(of: String(repeating: "а", count: 40), first: 10, rest: 15)
-    precondition(long.map(\.count) == [15, 15, 10] && long.joined().count == 40, "\(long)")
-    precondition(SpeechFeature.chunks(of: "  \n ").isEmpty)
     let env = "# ключи\nOTHER=1\nexport OPENROUTER_API_KEY=\"sk-test\"\n"
-    precondition(SpeechFeature.envValue("OPENROUTER_API_KEY", in: env) == "sk-test")
-    precondition(SpeechFeature.envValue("OPENROUTER_API_KEY", in: "OPENROUTER_API_KEY=\n") == nil)
+    precondition(OpenRouter.envValue("OPENROUTER_API_KEY", in: env) == "sk-test")
+    precondition(OpenRouter.envValue("OPENROUTER_API_KEY", in: "OPENROUTER_API_KEY=\n") == nil)
     MainActor.assumeIsolated { layoutSelfTest() }
     gesturesSelfTest()
     MainActor.assumeIsolated { focusSelfTest() }

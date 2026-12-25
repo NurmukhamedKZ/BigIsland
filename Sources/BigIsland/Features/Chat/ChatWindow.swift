@@ -294,7 +294,7 @@ final class ChatWindow: ObservableObject {
     """#
 
     private func stream(_ history: [Message], into id: UUID) async throws {
-        guard let key = SpeechFeature.apiKey() else {
+        guard let key = OpenRouter.apiKey() else {
             throw Failure(errorDescription: "Нет ключа OpenRouter. Добавь строку OPENROUTER_API_KEY=… в ~/Library/Application Support/BigIsland/.env")
         }
         var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!)
@@ -388,8 +388,8 @@ struct ChatView: View {
         }
         .padding(12)
         .frame(minWidth: 280, maxWidth: .infinity, minHeight: 240, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.black))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline))
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.bg))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line))
         .onDrop(of: [.image, .fileURL], isTargeted: nil, perform: chat.drop)
         .onAppear { focused = true }
         .onChange(of: chat.shown) { focused = true }
@@ -406,7 +406,7 @@ struct ChatView: View {
             } label: {
                 Text(chat.title)
                     .font(.system(size: 13, weight: .semibold)).tracking(-0.08)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.text)
                     .lineLimit(1)
             }
             .menuStyle(.borderlessButton)
@@ -453,13 +453,13 @@ struct ChatView: View {
                 .focused($focused)
                 .onSubmit(chat.send)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
             Button(action: chat.isLoading ? chat.cancel : chat.send) {
                 Image(systemName: chat.isLoading ? "stop.fill" : "arrow.up")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(Theme.action))
+                    .background(Circle().fill(Theme.accent))
             }
             .buttonStyle(PressStyle())
         }
@@ -477,7 +477,7 @@ struct ChatView: View {
                 }
             }
             if !message.content.isEmpty {
-                Self.content(message.content).foregroundStyle(.white)
+                Self.content(message.content).foregroundStyle(Theme.text)
             } else if !user {
                 Text("Думаю…").foregroundStyle(Theme.faint)
             }
@@ -485,7 +485,7 @@ struct ChatView: View {
         .font(.system(size: 13))
         .textSelection(.enabled)
         .padding(.horizontal, user ? 10 : 0).padding(.vertical, user ? 6 : 0)
-        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(user ? Theme.tile : .clear))
+        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(user ? Theme.line : .clear))
         .frame(maxWidth: .infinity, alignment: user ? .trailing : .leading)
     }
 

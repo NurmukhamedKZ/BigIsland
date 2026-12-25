@@ -1,18 +1,25 @@
 import SwiftUI
 
-/// Токены дизайна (по design.md, тёмная сторона: остров всегда чёрный).
+/// Токены дизайна (DESIGN.md): чёрно-белый, без цветного акцента.
 enum Theme {
-    /// Единственный акцент: текст, ссылки, иконки, прогресс на тёмном.
-    static let accent = Color(hex: 0x2997FF)
-    /// Заливка основной кнопки-капсулы (белый текст).
-    static let action = Color(hex: 0x0066CC)
-    static let tile = Color(hex: 0x272729)
-    static let muted = Color(hex: 0xCCCCCC)
-    static let faint = Color(hex: 0x7A7A7A)
-    static let hairline = Color.white.opacity(0.1)
+    /// Фон окон вне острова (сам остров чёрный, чтобы сливаться с вырезом).
+    static let bg = Color(hex: 0x0C0C0D)
+    /// Карточки, панель вкладок, пузыри.
+    static let surface = Color(hex: 0x161617)
+    /// Границы, разделители, выбранное и приподнятое внутри карточки.
+    static let line = Color(hex: 0x2A2A2C)
+    /// Заполнение кнопки с удержанием: виден и на surface, и под белым текстом.
+    static let press = Color(hex: 0x3A3A3D)
+    static let text = Color(hex: 0xF2F2F0)
+    static let muted = Color(hex: 0x98989C)
+    static let faint = Color(hex: 0x66666A)
+    /// Главная кнопка, выбранная вкладка, прогресс, выполненная цель.
+    static let accent = text
+    static let onAccent = bg
 
-    /// Скругление ячеек и превью; у кнопок — капсула.
+    /// Скругление ячеек и полей; у кнопок — капсула.
     static let radius: CGFloat = 8
+    static let cardRadius: CGFloat = 18
 }
 
 extension Color {
@@ -21,7 +28,21 @@ extension Color {
     }
 }
 
-/// Основная — синяя капсула с белым текстом, вторичная — контурная капсула.
+extension View {
+    /// Заливка surface с тонкой границей.
+    func surface(_ shape: some InsettableShape) -> some View {
+        background(shape.fill(Theme.surface)).overlay(shape.strokeBorder(Theme.line, lineWidth: 1))
+    }
+
+    /// Карточка на всё доступное место, содержимое прижато вверх-влево.
+    func card() -> some View {
+        padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+}
+
+/// Основная — белая капсула с тёмным текстом, вторичная — капсула с границей.
 struct PillButton: View {
     let title: String
     let icon: String
@@ -31,12 +52,12 @@ struct PillButton: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.system(size: 14))
-                .tracking(-0.224)
-                .foregroundStyle(primary ? .white : Theme.accent)
-                .padding(.horizontal, 16).padding(.vertical, 6)
-                .background(Capsule().fill(primary ? Theme.action : .clear))
-                .overlay(Capsule().strokeBorder(primary ? .clear : Theme.accent, lineWidth: 1))
+                .font(.system(size: 13, weight: .semibold))
+                .tracking(-0.12)
+                .foregroundStyle(primary ? Theme.onAccent : Theme.text)
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(Capsule().fill(primary ? Theme.accent : .clear))
+                .overlay(Capsule().strokeBorder(primary ? .clear : Theme.press, lineWidth: 1))
         }
         .buttonStyle(PressStyle())
     }

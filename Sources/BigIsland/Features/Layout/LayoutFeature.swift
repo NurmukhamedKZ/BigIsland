@@ -265,6 +265,7 @@ struct LayoutView: View {
                               systemImage: feature.codeMode ? "checkmark.circle.fill" : "circle")
                             .font(.system(size: 12)).tracking(-0.12)
                             .foregroundStyle(feature.codeMode ? Theme.accent : Theme.faint)
+                            .lineLimit(1)
                     }
                     .buttonStyle(PressStyle())
                 }
@@ -276,7 +277,7 @@ struct LayoutView: View {
                         .lineLimit(1)
                 }
             }
-            Text("Набрал «ghbdtn» — станет «привет». В редакторах и терминалах английский код не трогаю, Return и Tab не переводят. Двойной ⌥ — перевести последнее слово; если это моя ошибка, запомню слово.")
+            Text("Набрал «ghbdtn», станет «привет». Двойной ⌥ переводит последнее слово.")
                 .font(.system(size: 12)).tracking(-0.12)
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)

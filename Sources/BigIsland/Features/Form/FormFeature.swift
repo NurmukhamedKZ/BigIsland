@@ -8,7 +8,6 @@ final class FormFeature: ObservableObject, IslandFeature {
     let id = "form"
     let title = "Форма"
     let icon = "checklist"
-    let contentHeight: CGFloat = 280
 
     nonisolated static let model = "deepseek/deepseek-v4.1-flash"
 
@@ -153,7 +152,7 @@ final class FormFeature: ObservableObject, IslandFeature {
     """
 
     nonisolated static func ask(_ page: String) async throws -> [Answer] {
-        guard let key = SpeechFeature.apiKey() else {
+        guard let key = OpenRouter.apiKey() else {
             throw Failure(errorDescription: "Нет ключа OpenRouter. Добавь строку OPENROUTER_API_KEY=… в ~/Library/Application Support/BigIsland/.env")
         }
         var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!)
@@ -255,7 +254,7 @@ struct FormView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.tile))
+            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
         }
         .buttonStyle(.plain)
         .help("Скопировать ответ")

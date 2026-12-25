@@ -3,17 +3,18 @@ import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Реестр фич. Добавить фичу — одна строка, убрать — удалить строку.
+    /// Реестр вкладок. Добавить фичу — одна строка (вкладка или карточка), убрать — удалить строку.
     let features: [any IslandFeature] = [
-        ScreenshotsFeature(),
         FocusFeature(),
-        TypeClipFeature(),
-        SpeechFeature(),
-        LayoutFeature(),
-        AwakeFeature(),
-        MixerFeature(),
-        GesturesFeature(),
-        FormFeature(),
+        ScreenshotsFeature(),
+        CardsTab(id: "tools", title: "Инструменты", icon: "wrench.and.screwdriver", .horizontal, [
+            [TypeClipFeature(), MixerFeature()],
+            [FormFeature()],
+        ]),
+        CardsTab(id: "settings", title: "Настройки", icon: "gearshape", .vertical, [
+            [LayoutFeature(), AwakeFeature()],
+            [GesturesFeature()],
+        ]),
     ]
 
     private var islands: [IslandController] = []
