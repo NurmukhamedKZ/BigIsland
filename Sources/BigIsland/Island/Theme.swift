@@ -36,7 +36,7 @@ extension View {
 
     /// Карточка на всё доступное место, содержимое прижато вверх-влево.
     func card() -> some View {
-        padding(12)
+        padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }

@@ -38,7 +38,7 @@ spacing:
   content-top: 6
   content-bottom: 8
   cards-gap: 8
-  card-padding: 12
+  card-padding: 10
 ---
 
 ## Overview
@@ -49,11 +49,11 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 
 ## Layout
 
-- Expanded island: 700 pt wide, one height for every tab (`IslandModel.contentHeight` = 330, plus notch and tab bar). Tabs of different height would move the bar away from the cursor and collapse the island.
+- Expanded island: 700 pt wide, one height for every tab (`IslandModel.contentHeight` = 300, plus notch and tab bar). Tabs of different height would move the bar away from the cursor and collapse the island.
 - Header row = notch height; only feature status badges on the right, the centre is left for the camera.
 - Tab bar: a capsule "bubble" at the bottom (surface + line), four tabs: Фокус, Скриншоты, Инструменты, Настройки. Selected tab = accent fill, on-accent text, weight 600.
 - Content sits in cards (`.card()`): surface fill, 1 pt line border, radius 18. «Инструменты» and «Настройки» are `CardsTab`s with a faint caption (icon + name) on each card.
-- Screenshots: two rows of 180x134 thumbnails, horizontal scroll.
+- Screenshots: two rows of 180x130 thumbnails, horizontal scroll.
 
 ## Components
 

@@ -286,7 +286,7 @@ struct GesturesView: View {
             detail(fingers).padding(.leading, 6)
             Spacer(minLength: 0)
         }
-        .frame(height: 24)
+        .frame(height: 22)
     }
 
     @ViewBuilder

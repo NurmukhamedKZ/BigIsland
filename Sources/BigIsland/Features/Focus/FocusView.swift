@@ -5,7 +5,7 @@ struct FocusView: View {
     @State private var showSettings = false
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             // Ожидание старта — баннер над обычным экраном: статистика и настройки остаются доступны.
             if feature.pendingStart {
                 StartBanner(feature: feature)
@@ -67,7 +67,7 @@ private struct StartBanner: View {
             PillButton(title: "Начать", icon: "play.fill", primary: true, action: feature.confirmPendingStart)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 5)
+        .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 3)
         .surface(Capsule())
     }
 }
@@ -419,7 +419,7 @@ private struct FocusCalendar: View {
                     .foregroundStyle(timeColor)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 30)
+        .frame(maxWidth: .infinity, minHeight: 26)
         .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
         .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
         .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? Theme.text : .clear, lineWidth: 1))

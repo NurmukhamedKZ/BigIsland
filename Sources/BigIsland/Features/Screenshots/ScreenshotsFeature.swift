@@ -165,7 +165,7 @@ struct ScreenshotsView: View {
             .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(134), spacing: 10), GridItem(.fixed(134))], spacing: 10) {
+                LazyHGrid(rows: [GridItem(.fixed(130), spacing: 10), GridItem(.fixed(130))], spacing: 10) {
                     ForEach(feature.shots) { shot in
                         ShotCell(shot: shot) { feature.remove(shot) }
                     }
@@ -186,7 +186,7 @@ private struct ShotCell: View {
         Image(nsImage: shot.thumbnail)
             .resizable()
             .aspectRatio(contentMode: .fill)
-            .frame(width: 180, height: 134)
+            .frame(width: 180, height: 130)
             .background(Theme.line)
             .clipShape(shape)
             .overlay(shape.strokeBorder(hovered ? Theme.accent : Theme.line, lineWidth: hovered ? 2 : 1))
