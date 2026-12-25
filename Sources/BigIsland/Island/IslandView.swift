@@ -36,9 +36,8 @@ struct IslandView: View {
                 ForEach(model.features, id: \.id) { feature in
                     if let status = feature.headerView() {
                         // Клик по статусу открывает вкладку этой фичи.
-                        Button { select(feature) } label: { status.id(model.flashToken) }
+                        Button { select(feature) } label: { status }
                             .buttonStyle(PressStyle())
-                            .animation(.easeOut(duration: 0.25), value: model.flashToken)
                     }
                 }
                 // Кнопки выхода здесь нет: выход — удержание в настройках «Фокуса» (или Force Quit).
