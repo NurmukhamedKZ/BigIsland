@@ -350,18 +350,45 @@ struct MixerView: View {
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(PressStyle())
-            Slider(value: Binding(get: { Double(setting.volume) },
-                                  // 100% теперь в середине — прилипаем к нему, чтобы тап снимался.
-                                  set: { feature.setVolume(abs($0 - 1) < 0.04 ? 1 : Float($0), for: app.id) }), in: 0...2)
-                .controlSize(.small)
-                .tint(Theme.accent)
+            // 100% в середине — прилипаем к нему, чтобы тап снимался.
+            VolumeSlider(value: setting.volume) { feature.setVolume(abs($0 - 1) < 0.04 ? 1 : $0, for: app.id) }
                 .disabled(setting.muted)
+                .opacity(setting.muted ? 0.35 : 1)
+                .accessibilityLabel("Громкость \(app.name)")
             Text("\(Int((setting.volume * 100).rounded()))%")
-                .font(.system(size: 12)).tracking(-0.12)
-                .monospacedDigit()
+                .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Theme.muted)
                 .frame(width: 36, alignment: .trailing)
         }
         .frame(height: 26)
+    }
+}
+
+/// Громкость 0…200%. Свой: системный Slider в неактивной панели рисуется серым.
+private struct VolumeSlider: View {
+    let value: Float
+    let set: (Float) -> Void
+
+    private let knob: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { geo in
+            let travel = max(geo.size.width - knob, 1)
+            let x = travel * CGFloat(min(max(value / 2, 0), 1))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.line).frame(height: 4)
+                Capsule().fill(Theme.accent).frame(width: x + knob / 2, height: 4)
+                Circle().fill(Theme.accent).frame(width: knob, height: knob).offset(x: x)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged {
+                set(2 * Float(min(max(($0.location.x - knob / 2) / travel, 0), 1)))
+            })
+        }
+        .frame(height: 22)
+        .accessibilityElement()
+        .accessibilityValue("\(Int((value * 100).rounded()))%")
+        .accessibilityAdjustableAction { set(min(max(value + ($0 == .increment ? 0.1 : -0.1), 0), 2)) }
     }
 }

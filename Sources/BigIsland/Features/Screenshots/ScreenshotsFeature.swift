@@ -154,25 +154,30 @@ struct ScreenshotsView: View {
     @ObservedObject var feature: ScreenshotsFeature
 
     var body: some View {
-        if feature.shots.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "camera.viewfinder").font(.system(size: 22)).foregroundStyle(Theme.accent)
-                Text("Сделай скриншот, и он появится здесь")
-                    .font(.system(size: 14)).tracking(-0.224)
-                    .foregroundStyle(Theme.muted)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(130), spacing: 10), GridItem(.fixed(130))], spacing: 10) {
-                    ForEach(feature.shots) { shot in
-                        ShotCell(shot: shot) { feature.remove(shot) }
-                    }
+        let card = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+        Group {
+            if feature.shots.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "camera.viewfinder").font(.system(size: 22)).foregroundStyle(Theme.accent)
+                    Text("Сделай скриншот, и он появится здесь")
+                        .font(.system(size: 14)).tracking(-0.224)
+                        .foregroundStyle(Theme.muted)
                 }
-                .padding(4) // место под увеличение при наведении
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHGrid(rows: [GridItem(.fixed(130), spacing: 8), GridItem(.fixed(130))], spacing: 8) {
+                        ForEach(feature.shots) { shot in
+                            ShotCell(shot: shot) { feature.remove(shot) }
+                        }
+                    }
+                    // Отступы внутри прокрутки: превью уезжают под край карточки, и есть место под увеличение.
+                    .padding(.horizontal, 10).padding(.vertical, 9)
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(card)
+        .surface(card)
     }
 }
 

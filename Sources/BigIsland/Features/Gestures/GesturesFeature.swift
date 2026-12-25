@@ -292,14 +292,19 @@ struct GesturesView: View {
     @ViewBuilder
     private func detail(_ fingers: Int) -> some View {
         if feature.recording == fingers {
-            Text("Нажми сочетание, Esc — отмена")
+            Text("Нажми сочетание · Esc отменит")
                 .font(.system(size: 12)).tracking(-0.12)
                 .foregroundStyle(Theme.faint)
         } else if case let .keys(_, _, label) = feature.actions[fingers] {
-            Button(label) { feature.record(for: fingers) }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
-                .foregroundStyle(Theme.text)
+            Button { feature.record(for: fingers) } label: {
+                Text(label)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
+            }
+            .buttonStyle(PressStyle())
+            .help("Записать заново")
         } else if case let .shell(command) = feature.actions[fingers] {
             TextField("open -a Safari", text: Binding(get: { command }, set: { feature.set(.shell($0), for: fingers) }))
                 .textFieldStyle(.plain)

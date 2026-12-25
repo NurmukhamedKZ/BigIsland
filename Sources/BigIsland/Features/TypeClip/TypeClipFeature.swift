@@ -61,36 +61,38 @@ struct TypeClipView: View {
     @ObservedObject var feature: TypeClipFeature
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(status(at: context.date))
-                    .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                    .foregroundStyle(feature.startedAt == nil ? Theme.muted : Theme.accent)
-            }
-            Text("Печатает буфер обмена как нажатия клавиш. Поставь курсор в нужное поле, пока идёт отсчёт.")
-                .font(.system(size: 12)).tracking(-0.12)
-                .foregroundStyle(Theme.muted)
-            if let error = feature.error {
-                Text(error)
-                    .font(.system(size: 12)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
-                    .textSelection(.enabled)
-                    .lineLimit(3)
-            }
-            Spacer(minLength: 0)
-            if feature.startedAt == nil {
-                PillButton(title: "Печатать через \(TypeClipFeature.delay) с", icon: "keyboard",
-                           primary: true, action: feature.run)
-            } else {
-                PillButton(title: "Отмена", icon: "stop.fill", primary: false, action: feature.cancel)
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = secondsLeft(at: context.date)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(left.map { $0 > 0 ? "Поставь курсор в нужное поле" : "Печатаю…" } ?? "Буфер обмена как нажатия клавиш")
+                        .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
+                        .foregroundStyle(left == nil ? Theme.muted : Theme.accent)
+                    // Ошибка вместо описания, а не под ним: высота карточки не растёт.
+                    Text(feature.error ?? "Для полей, где не работает вставка.")
+                        .font(.system(size: 12)).tracking(-0.12)
+                        .foregroundStyle(Theme.muted)
+                        .textSelection(.enabled)
+                        .lineLimit(3)
+                }
+                Spacer(minLength: 0)
+                if let left, left > 0 {
+                    Text("\(left)")
+                        .font(.system(size: 22, weight: .light, design: .monospaced)).tracking(-1)
+                        .foregroundStyle(Theme.text)
+                }
+                if feature.startedAt == nil {
+                    PillButton(title: "Печатать через \(TypeClipFeature.delay) с", icon: "keyboard",
+                               primary: true, action: feature.run)
+                } else {
+                    PillButton(title: "Отмена", icon: "stop.fill", primary: false, action: feature.cancel)
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func status(at date: Date) -> String {
-        guard let startedAt = feature.startedAt else { return "typeclip" }
-        let left = TypeClipFeature.delay - Int(date.timeIntervalSince(startedAt))
-        return left > 0 ? "Старт через \(left) с" : "Печатаю…"
+    /// Секунды до начала печати; nil — скрипт не запущен.
+    private func secondsLeft(at date: Date) -> Int? {
+        feature.startedAt.map { TypeClipFeature.delay - Int(date.timeIntervalSince($0)) }
     }
 }
