@@ -22,11 +22,14 @@ struct FocusView: View {
                 } else if showSettings {
                     SettingsScreen(feature: feature) { showSettings = false }
                 } else {
+                    // Колонки одной высоты (по левой) и прижаты вниз: свободное место — сверху, под вырезом.
                     HStack(alignment: .top, spacing: 24) {
                         TodayPanel(feature: feature, onAsk: startAsk) { showSettings = true }
                             .frame(width: 300)
                         FocusCalendar(feature: feature)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -169,8 +172,6 @@ private struct TodayPanel: View {
 
             deep
 
-            Spacer(minLength: 0)
-
             // Пока ждём старта, «Начать» из баннера делает то же, что «Учиться».
             if !feature.pendingStart {
                 PomodoroStrip(feature: feature)
@@ -213,7 +214,7 @@ private struct TodayPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .card()
+        .card(fill: true)
     }
 
     /// Почему часы идут или стоят: одна строка, без догадок.
@@ -438,7 +439,7 @@ private struct FocusCalendar: View {
                     .foregroundStyle(timeColor)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 34)
+        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: .infinity)
         .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
         .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
         .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? Theme.text : .clear, lineWidth: 1))
