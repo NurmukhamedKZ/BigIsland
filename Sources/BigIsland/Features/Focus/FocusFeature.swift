@@ -1384,7 +1384,6 @@ func selfTest() {
     MainActor.assumeIsolated { layoutSelfTest() }
     gesturesSelfTest()
     MainActor.assumeIsolated { focusSelfTest() }
-    formSelfTest()
     chatSelfTest()
     mathSelfTest()
     print("selftest ok")

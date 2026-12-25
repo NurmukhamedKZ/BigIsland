@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ключ OpenRouter, общий для чата и формы.
+/// Ключ OpenRouter, для чата.
 enum OpenRouter {
     /// Ключ из `~/Library/Application Support/BigIsland/.env` (строка `OPENROUTER_API_KEY=…`);
     /// переменная окружения — для запуска из терминала.
