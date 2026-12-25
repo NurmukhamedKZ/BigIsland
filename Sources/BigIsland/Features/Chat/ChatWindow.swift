@@ -362,11 +362,11 @@ struct ChatView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             header
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
+                    LazyVStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(chat.messages.enumerated()), id: \.offset) { _, message in bubble(message) }
                         Color.clear.frame(height: 1).id("end")
                     }
@@ -378,23 +378,25 @@ struct ChatView: View {
             }
             if let error = chat.error {
                 Text(error)
-                    .font(.system(size: 12)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
+                    .caption()
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !chat.attached.isEmpty { attachments }
             input
         }
-        .padding(12)
+        .padding(16)
         .frame(minWidth: 280, maxWidth: .infinity, minHeight: 240, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.bg))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line))
+        .foregroundStyle(Theme.text)
+        .background(Haze())
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.line))
         .onDrop(of: [.image, .fileURL], isTargeted: nil, perform: chat.drop)
         .onAppear { focused = true }
         .onChange(of: chat.shown) { focused = true }
     }
 
+    /// Как верхняя строка Check In: круглые кнопки по краям, подпись по центру.
     private var header: some View {
         HStack(spacing: 8) {
             Menu {
@@ -404,23 +406,22 @@ struct ChatView: View {
                 Divider()
                 Button("Удалить этот чат", role: .destructive) { chat.delete(chat.current) }
             } label: {
-                Text(chat.title)
-                    .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
+                Image(systemName: "list.bullet")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(RoundButtonStyle())
+            .menuIndicator(.hidden)
             .fixedSize()
-            Spacer(minLength: 0)
-            if chat.isLoading { ProgressView().controlSize(.small) }
-            Button(action: chat.newChat) {
-                Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 28, height: 28)
-                    .surface(Circle())
-            }
-            .buttonStyle(PressStyle())
-            .help("Новый чат")
+            .help("Чаты")
+            .accessibilityLabel("Чаты")
+            Text(chat.title)
+                .caption()
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+            Button(action: chat.newChat) { Image(systemName: "square.and.pencil") }
+                .buttonStyle(RoundButtonStyle())
+                .help("Новый чат")
+                .accessibilityLabel("Новый чат")
         }
     }
 
@@ -432,7 +433,7 @@ struct ChatView: View {
                         Image(nsImage: NSImage(data: data) ?? NSImage())
                             .resizable().scaledToFill()
                             .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay(alignment: .topTrailing) {
                                 Image(systemName: "xmark.circle.fill").font(.system(size: 12))
                                     .foregroundStyle(.white, .black).padding(2)
@@ -449,48 +450,51 @@ struct ChatView: View {
 
     private var input: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("Сообщение", text: $chat.draft, axis: .vertical)
+            TextField("Сообщение", text: $chat.draft, prompt: Text("Сообщение").foregroundStyle(Theme.muted), axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(.system(size: 17))
                 .lineLimit(1...6)
                 .focused($focused)
                 .onSubmit(chat.send)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                // Одна строка — капсула, несколько — как карточка.
-                .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .padding(.horizontal, 16).padding(.vertical, 9)
+                .frame(minHeight: 40)
+                // Одна строка — капсула, несколько — скруглённое поле.
+                .surface(RoundedRectangle(cornerRadius: 20, style: .continuous))
             Button(action: chat.isLoading ? chat.cancel : chat.send) {
                 Image(systemName: chat.isLoading ? "stop.fill" : "arrow.up")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Theme.accent))
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(RoundButtonStyle())
+            .accessibilityLabel(chat.isLoading ? "Остановить" : "Отправить")
         }
     }
 
+    /// Реплика человека — пузырь, ответ — текст без пузыря, как в Check In.
+    @ViewBuilder
     private func bubble(_ message: ChatWindow.Message) -> some View {
         let user = message.role == "user"
-        return VStack(alignment: user ? .trailing : .leading, spacing: 6) {
+        let body = VStack(alignment: user ? .trailing : .leading, spacing: 8) {
             ForEach(message.images ?? [], id: \.self) { name in
                 if let image = Self.image(name) {
                     Image(nsImage: image)
                         .resizable().scaledToFit()
                         .frame(maxWidth: 200, maxHeight: 160)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
             if !message.content.isEmpty {
-                Self.content(message.content).foregroundStyle(Theme.text)
+                Self.content(message.content)
             } else if !user {
-                Text("Думаю…").foregroundStyle(Theme.faint)
+                Text("Думаю…").foregroundStyle(Theme.muted)
             }
         }
-        .font(.system(size: 13))
+        .font(.system(size: 17))
         .textSelection(.enabled)
-        .padding(.horizontal, user ? 12 : 0).padding(.vertical, user ? 7 : 0)
-        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(user ? Theme.line : .clear))
-        .frame(maxWidth: .infinity, alignment: user ? .trailing : .leading)
+
+        if user {
+            body.userBubble()
+        } else {
+            body.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     /// Чтобы не читать файл на каждый токен ответа.
@@ -637,7 +641,7 @@ enum Math {
     @MainActor static func render(_ latex: String, display: Bool) -> Rendered? {
         let key = "\(display)|\(latex)"
         if let cached = cache[key] { return cached }
-        var image = MathImage(latex: latex, fontSize: display ? 16 : 14, textColor: .white,
+        var image = MathImage(latex: latex, fontSize: display ? 20 : 17, textColor: .white,
                               labelMode: display ? .display : .text, textAlignment: .left)
         let (error, result, layout) = image.asImage()
         let rendered = error == nil ? result.map { Rendered(image: $0, descent: layout?.descent ?? 0) } : nil

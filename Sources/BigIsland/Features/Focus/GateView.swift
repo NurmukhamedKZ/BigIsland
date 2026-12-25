@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Разговор с Gatekeeper вместо обычного экрана Фокуса.
+/// Разговор с Gatekeeper вместо обычного экрана Фокуса — как Check In на телефоне: крупные реплики без пузыря,
+/// свои в тёмном пузыре, Pass и Hold — в арке (на широком острове она стоит справа, а не под разговором).
 /// После блокировки поле появляется только по клику: до него остров не забирает клавиатуру у другого окна.
 struct GateView: View {
     @ObservedObject var feature: FocusFeature
@@ -11,25 +12,17 @@ struct GateView: View {
 
     var body: some View {
         if let chat = feature.chat {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Button(action: feature.dismissChat) {
-                        Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.muted)
-                            .padding(6)
-                            .contentShape(Rectangle())
+            VStack(spacing: 12) {
+                PanelBar(title: "\(chat.name) · Gatekeeper", closeLabel: "Закрыть разговор", close: feature.dismissChat)
+                HStack(alignment: .bottom, spacing: 24) {
+                    VStack(spacing: 12) {
+                        messages(chat)
+                        footer(chat)
                     }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("Закрыть разговор")
-                    Text(chat.name)
-                        .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
-                    Spacer(minLength: 0)
-                    Text("Gatekeeper")
-                        .font(.system(size: 11, weight: .semibold)).tracking(-0.12)
-                        .foregroundStyle(Theme.faint)
+                    .frame(maxWidth: 440)
+                    verdict(chat)
                 }
-                messages(chat)
-                footer(chat)
+                .frame(maxWidth: .infinity)
             }
             .foregroundStyle(Theme.text)
             .onAppear { typing = typeNow }
@@ -41,11 +34,15 @@ struct GateView: View {
     private func messages(_ chat: GateChat) -> some View {
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 16) {
                     ForEach(chat.messages.indices, id: \.self) { i in
-                        bubble(chat.messages[i].content, user: chat.messages[i].role == "user").id(i)
+                        message(chat.messages[i].content, user: chat.messages[i].role == "user").id(i)
+                    }
+                    if chat.state == .sending {
+                        Text("Думает…").font(.system(size: 17)).foregroundStyle(Theme.muted)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.never)
             .onAppear { scroll.scrollTo(chat.messages.count - 1, anchor: .bottom) }
@@ -53,73 +50,83 @@ struct GateView: View {
         }
     }
 
-    private func bubble(_ text: String, user: Bool) -> some View {
-        Text(text)
-            .font(.system(size: 13)).tracking(-0.12)
-            .foregroundStyle(user ? Theme.onAccent : Theme.text)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(user ? Theme.accent : Theme.line))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(user ? .leading : .trailing, 80)
-            .frame(maxWidth: .infinity, alignment: user ? .trailing : .leading)
+    @ViewBuilder
+    private func message(_ text: String, user: Bool) -> some View {
+        if user {
+            Text(text).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true).userBubble()
+        } else {
+            Text(text)
+                .font(.system(size: 22, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 360, alignment: .leading)
+        }
     }
 
     @ViewBuilder
     private func footer(_ chat: GateChat) -> some View {
-        let now = feature.tickNow
         switch chat.state {
         case .talking, .sending:
             field(sending: chat.state == .sending)
-        case .passed:
-            let left = feature.passes[chat.target]?.timeIntervalSince(now) ?? 0
-            verdict("checkmark.circle.fill", "Pass", "\(chat.name) открыт ещё \(countdown(left))", passed: true)
-        case .held:
-            let left = feature.holds[chat.target]?.timeIntervalSince(now) ?? 0
-            verdict("lock.fill", "Hold", "\(chat.name) закрыт ещё \(countdown(left))", passed: false)
+        case .passed, .held:
+            EmptyView()
         case .failed:
-            let wait = feature.cooldownUntil?.timeIntervalSince(now) ?? 0
-            HStack(spacing: 8) {
-                Text("Сервер не отвечает")
-                    .font(.system(size: 12, weight: .semibold)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize()
-                PillButton(title: "Повторить", icon: "arrow.clockwise", primary: false, action: feature.retrySend)
-                    .fixedSize()
+            let wait = feature.cooldownUntil?.timeIntervalSince(feature.tickNow) ?? 0
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Сервер не отвечает").caption()
+                Button("Повторить", action: feature.retrySend)
+                    .buttonStyle(PrimaryButtonStyle())
                 HoldButton(
                     title: wait > 0.5
                         ? "Удержание через \(countdown(wait))"
                         : "Удерживай \(Int(feature.settings.overrideHoldSec)) с · открыть на \(Int(feature.settings.overridePassSec)) с",
-                    icon: "hand.tap",
                     holdSeconds: feature.settings.overrideHoldSec,
-                    enabled: feature.canOverride(now: now)
+                    enabled: feature.canOverride(now: feature.tickNow)
                 ) {
                     _ = feature.grantFallbackPass(now: Date())
                 }
             }
+            .card()
         }
     }
 
-    private func verdict(_ icon: String, _ word: String, _ detail: String, passed: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 13))
-            Text(word).font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-            Text(detail).font(.system(size: 13)).tracking(-0.12).monospacedDigit()
+    /// Арка Pass или Hold с отсчётом; пока идёт разговор, её нет.
+    @ViewBuilder
+    private func verdict(_ chat: GateChat) -> some View {
+        if chat.state == .passed || chat.state == .held {
+            let passed = chat.state == .passed
+            let until = (passed ? feature.passes : feature.holds)[chat.target]
+            // Телефон: радиус 160 при ширине 342, здесь та же пропорция на 280.
+            let arch = UnevenRoundedRectangle(topLeadingRadius: 132, bottomLeadingRadius: 22,
+                                              bottomTrailingRadius: 22, topTrailingRadius: 132)
+            VStack(spacing: 4) {
+                Text(countdown(until?.timeIntervalSince(feature.tickNow) ?? 0))
+                    .bigDigits(76)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text("\(passed ? "Pass · открыт" : "Hold · закрыт")\(until.map { " до \($0.formatted(date: .omitted, time: .shortened))" } ?? "")")
+                    .font(.system(size: 15)).foregroundStyle(Theme.muted)
+                    .padding(.bottom, 20)
+                if passed {
+                    Button("Готово", action: feature.dismissChat).buttonStyle(PrimaryButtonStyle())
+                } else {
+                    Button("Закрыть", action: feature.dismissChat).buttonStyle(QuietButtonStyle())
+                }
+            }
+            .padding(.top, 48)
+            .padding([.horizontal, .bottom], 16)
+            .frame(width: 280)
+            .background(LinearGradient(stops: [.init(color: Color(hex: 0x222224), location: 0), .init(color: Theme.surface, location: 0.75)],
+                                       startPoint: .top, endPoint: .bottom), in: arch)
+            .overlay { arch.strokeBorder(Theme.press) }
         }
-        .foregroundStyle(passed ? Theme.onAccent : Theme.text)
-        .frame(maxWidth: .infinity, minHeight: 32)
-        .background(Capsule().fill(passed ? Theme.accent : Theme.line))
-        .overlay(Capsule().strokeBorder(passed ? .clear : Theme.press, lineWidth: 1))
     }
 
     private func field(sending: Bool) -> some View {
         HStack(spacing: 8) {
             Group {
                 if typing {
-                    TextField("Ответ", text: $feature.draft)
+                    TextField("Ответ", text: $feature.draft, prompt: Text("Ответ").foregroundStyle(Theme.muted))
                         .textFieldStyle(.plain)
-                        .padding(.horizontal, 14)
-                        .frame(height: 32)
-                        .background(Capsule().fill(Theme.line))
+                        .inputCapsule()
                         .focused($focused)
                         .onSubmit {
                             feature.send()
@@ -132,30 +139,38 @@ struct GateView: View {
                         typing = true
                     } label: {
                         Text(feature.draft.isEmpty ? "Нажми, чтобы ответить" : feature.draft)
-                            .foregroundStyle(Theme.faint)
+                            .foregroundStyle(Theme.muted)
                             .lineLimit(1)
-                            .padding(.horizontal, 14)
-                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                            .background(Capsule().fill(Theme.line))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .inputCapsule()
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            .font(.system(size: 13)).tracking(-0.12)
-            if sending {
-                Text("Думает…")
-                    .font(.system(size: 12)).tracking(-0.12)
-                    .foregroundStyle(Theme.faint)
-            } else {
-                Button(action: feature.send) {
-                    Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(Theme.accent))
-                }
-                .buttonStyle(PressStyle())
+            .font(.system(size: 17))
+            Button(action: feature.send) { Image(systemName: "arrow.up") }
+                .buttonStyle(RoundButtonStyle())
+                .disabled(sending)
                 .accessibilityLabel("Отправить")
-            }
+        }
+    }
+}
+
+/// Верхняя строка разговора и выбора, как в Check In: круглый крестик, подпись по центру.
+struct PanelBar: View {
+    let title: String
+    let closeLabel: String
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(action: close) { Image(systemName: "xmark") }
+                .buttonStyle(RoundButtonStyle())
+                .accessibilityLabel(closeLabel)
+            Spacer()
+            Text(title).caption().lineLimit(1)
+            Spacer()
+            Color.clear.frame(width: 40, height: 40)
         }
     }
 }

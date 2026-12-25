@@ -13,8 +13,8 @@ final class IslandModel: ObservableObject {
     static let expandedWidth: CGFloat = 700
 
     /// Высота у всех вкладок одна: иначе панель внизу уезжает из-под курсора и остров сворачивается.
-    static let contentHeight: CGFloat = 300
-    static let barHeight: CGFloat = 42
+    static let contentHeight: CGFloat = 400
+    static let barHeight: CGFloat = 50
 
     var expandedSize: CGSize {
         CGSize(width: Self.expandedWidth, height: notch.height + Self.contentHeight + Self.barHeight)

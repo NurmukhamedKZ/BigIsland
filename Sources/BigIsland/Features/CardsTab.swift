@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Вкладка из нескольких фич, каждая в своей карточке. `.horizontal` — группы это колонки, `.vertical` — ряды.
-/// Последняя карточка колонки (последний ряд) занимает оставшуюся высоту, остальные — по содержимому.
+/// Карточки по содержимому, пустое место остаётся фоном; в ряду они одной высоты.
 @MainActor
 final class CardsTab: IslandFeature {
     let id: String
@@ -26,36 +26,32 @@ final class CardsTab: IslandFeature {
         let axis = axis, groups = groups
         return AnyView(Group {
             if axis == .horizontal {
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(groups.indices, id: \.self) { column in
-                        VStack(spacing: 8) {
-                            ForEach(groups[column].indices, id: \.self) { row in
-                                Self.card(groups[column][row])
-                                    .fixedSize(horizontal: false, vertical: row < groups[column].count - 1)
-                            }
+                        VStack(spacing: 12) {
+                            ForEach(groups[column].indices, id: \.self) { Self.card(groups[column][$0]) }
                         }
                     }
                 }
             } else {
-                VStack(spacing: 8) {
+                VStack(spacing: 12) {
                     ForEach(groups.indices, id: \.self) { row in
-                        HStack(spacing: 8) {
-                            ForEach(groups[row].indices, id: \.self) { Self.card(groups[row][$0]) }
+                        HStack(spacing: 12) {
+                            ForEach(groups[row].indices, id: \.self) { Self.card(groups[row][$0], fill: true) }
                         }
-                        .fixedSize(horizontal: false, vertical: row < groups.count - 1)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-        })
+        }
+        .frame(maxHeight: .infinity, alignment: .top))
     }
 
-    private static func card(_ feature: any IslandFeature) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(feature.title, systemImage: feature.icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.faint)
+    private static func card(_ feature: any IslandFeature, fill: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(feature.title).font(.system(size: 17))
             feature.makeView()
         }
-        .card()
+        .card(fill: fill)
     }
 }

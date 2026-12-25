@@ -63,31 +63,29 @@ struct TypeClipView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let left = secondsLeft(at: context.date)
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(left.map { $0 > 0 ? "Поставь курсор в нужное поле" : "Печатаю…" } ?? "Буфер обмена как нажатия клавиш")
-                        .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
-                        .foregroundStyle(left == nil ? Theme.muted : Theme.accent)
-                    // Ошибка вместо описания, а не под ним: высота карточки не растёт.
-                    Text(feature.error ?? "Для полей, где не работает вставка.")
-                        .font(.system(size: 12)).tracking(-0.12)
-                        .foregroundStyle(Theme.muted)
-                        .textSelection(.enabled)
-                        .lineLimit(3)
-                }
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(left.map { $0 > 0 ? "Поставь курсор в нужное поле" : "Печатаю…" } ?? "Буфер обмена как нажатия клавиш")
+                    .font(.system(size: 15))
+                    .foregroundStyle(left == nil ? Theme.muted : Theme.text)
+                Text(feature.error ?? "Для полей, где не работает вставка.")
+                    .caption()
+                    .textSelection(.enabled)
+                    .lineLimit(3)
                 if let left, left > 0 {
-                    Text("\(left)")
-                        .font(.system(size: 22, weight: .light, design: .monospaced)).tracking(-1)
-                        .foregroundStyle(Theme.text)
+                    Text("\(left)").bigDigits(76)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    TickScale(value: Double(left) / Double(TypeClipFeature.delay))
                 }
                 if feature.startedAt == nil {
-                    PillButton(title: "Печатать через \(TypeClipFeature.delay) с", icon: "keyboard",
-                               primary: true, action: feature.run)
+                    Button("Печатать через \(TypeClipFeature.delay) с", action: feature.run)
+                        .buttonStyle(PrimaryButtonStyle())
+                        .padding(.top, 8)
                 } else {
-                    PillButton(title: "Отмена", icon: "stop.fill", primary: false, action: feature.cancel)
+                    Button("Отмена", action: feature.cancel)
+                        .buttonStyle(QuietButtonStyle())
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
