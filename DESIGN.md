@@ -26,7 +26,7 @@ typography:
   micro:          { size: 10, weight: 400 }                    # weekday and week-number headers
 
 rounded:
-  cell: 8          # Theme.radius: calendar cells, text fields
+  cell: 8          # Theme.radius: calendar cells, text fields inside cards
   thumbnail: 12
   card: 18         # Theme.cardRadius
   chat: 22         # chat window
@@ -53,7 +53,8 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 - Header row = notch height; only feature status badges on the right, the centre is left for the camera.
 - Tab bar: a capsule "bubble" at the bottom (surface + line), four tabs: Фокус, Скриншоты, Инструменты, Настройки. Selected tab = accent fill, on-accent text, weight 600.
 - Content sits in cards (`.card()`): surface fill, 1 pt line border, radius 18. «Инструменты» and «Настройки» are `CardsTab`s with a faint caption (icon + name) on each card.
-- Screenshots: two rows of 180x130 thumbnails, horizontal scroll.
+- Screenshots: one card without a caption, two rows of 180x130 thumbnails, horizontal scroll under the card edge.
+- Tools: «Набор» is a one-line card (text left, button right), «Звук» takes the rest.
 
 ## Components
 
@@ -61,7 +62,8 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 - Chips and segmented options: selected = `line` capsule and text colour, unselected = muted.
 - `HoldButton`: `line` capsule filled by `press` while held.
 - Calendar day: studied ≥ half goal = `line` fill; goal reached = accent fill; today = 2 pt ring.
-- Sliders and progress bars are tinted with accent. System `ProgressView` renders gray in the inactive panel, so progress bars are own capsules.
+- Sliders and progress bars are tinted with accent. System `Slider` and `ProgressView` render gray in the inactive panel, so both are own capsules.
+- Chat window: user bubbles and the input field use the card radius (one line reads as a capsule), the new-chat button is a 28 pt surface circle.
 
 ## Interaction
 

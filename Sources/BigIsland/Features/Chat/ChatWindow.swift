@@ -405,7 +405,7 @@ struct ChatView: View {
                 Button("Удалить этот чат", role: .destructive) { chat.delete(chat.current) }
             } label: {
                 Text(chat.title)
-                    .font(.system(size: 13, weight: .semibold)).tracking(-0.08)
+                    .font(.system(size: 14, weight: .semibold)).tracking(-0.224)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
             }
@@ -414,7 +414,10 @@ struct ChatView: View {
             Spacer(minLength: 0)
             if chat.isLoading { ProgressView().controlSize(.small) }
             Button(action: chat.newChat) {
-                Image(systemName: "square.and.pencil").font(.system(size: 13)).foregroundStyle(Theme.accent)
+                Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 28, height: 28)
+                    .surface(Circle())
             }
             .buttonStyle(PressStyle())
             .help("Новый чат")
@@ -429,7 +432,7 @@ struct ChatView: View {
                         Image(nsImage: NSImage(data: data) ?? NSImage())
                             .resizable().scaledToFill()
                             .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .overlay(alignment: .topTrailing) {
                                 Image(systemName: "xmark.circle.fill").font(.system(size: 12))
                                     .foregroundStyle(.white, .black).padding(2)
@@ -452,8 +455,9 @@ struct ChatView: View {
                 .lineLimit(1...6)
                 .focused($focused)
                 .onSubmit(chat.send)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                // Одна строка — капсула, несколько — как карточка.
+                .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             Button(action: chat.isLoading ? chat.cancel : chat.send) {
                 Image(systemName: chat.isLoading ? "stop.fill" : "arrow.up")
                     .font(.system(size: 12, weight: .semibold))
@@ -473,7 +477,7 @@ struct ChatView: View {
                     Image(nsImage: image)
                         .resizable().scaledToFit()
                         .frame(maxWidth: 200, maxHeight: 160)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
             if !message.content.isEmpty {
@@ -484,8 +488,8 @@ struct ChatView: View {
         }
         .font(.system(size: 13))
         .textSelection(.enabled)
-        .padding(.horizontal, user ? 10 : 0).padding(.vertical, user ? 6 : 0)
-        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(user ? Theme.line : .clear))
+        .padding(.horizontal, user ? 12 : 0).padding(.vertical, user ? 7 : 0)
+        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(user ? Theme.line : .clear))
         .frame(maxWidth: .infinity, alignment: user ? .trailing : .leading)
     }
 
