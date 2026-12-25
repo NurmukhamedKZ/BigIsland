@@ -22,14 +22,12 @@ struct FocusView: View {
                 } else if showSettings {
                     SettingsScreen(feature: feature) { showSettings = false }
                 } else {
-                    // Колонки одной высоты (по левой) и прижаты вниз: свободное место — сверху, под вырезом.
+                    // Обе колонки на всю высоту: свободное место расходится внутрь, а не копится снизу или сверху.
                     HStack(alignment: .top, spacing: 24) {
                         TodayPanel(feature: feature, onAsk: startAsk) { showSettings = true }
                             .frame(width: 300)
                         FocusCalendar(feature: feature)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -150,7 +148,7 @@ private struct TodayPanel: View {
         let now = feature.tickNow
         let st = status(now: now)
 
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text(st.text)
                     .font(.system(size: 13))
@@ -169,12 +167,15 @@ private struct TodayPanel: View {
                     .help("Настройки Фокуса")
                     .accessibilityLabel("Настройки Фокуса")
             }
+            .frame(height: 36)
 
             deep
+                .padding(.top, 14)
 
             // Пока ждём старта, «Начать» из баннера делает то же, что «Учиться».
             if !feature.pendingStart {
                 PomodoroStrip(feature: feature)
+                    .padding(.top, 12)
             }
         }
     }
@@ -184,7 +185,7 @@ private struct TodayPanel: View {
         let today = feature.today
         let target = feature.settings.deepTargetSec
 
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text("Глубокая работа").caption()
                 if feature.streakDays > 0 {
@@ -198,12 +199,15 @@ private struct TodayPanel: View {
                 Spacer(minLength: 0)
                 Text("из \(hours(target))").caption()
             }
+            Spacer(minLength: 0)
             Text(clock(today.deep))
-                .bigDigits(52)
+                .bigDigits(56)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            Spacer(minLength: 0)
             TickScale(value: today.deep / max(target, 1))
+            Spacer(minLength: 0)
             Text("соцсети \(duration(today.social)) · блоков \(today.blocked) · пауз \(today.overrides)")
                 .caption()
                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -372,7 +376,7 @@ private struct FocusCalendar: View {
             (0..<7).contains { cal.isDate(dates[r * 7 + $0], equalTo: first, toGranularity: .month) }
         }.count
 
-        VStack(spacing: 6) {
+        VStack(spacing: 14) {
             if let editing {
                 editor(editing)
             } else {
@@ -391,7 +395,7 @@ private struct FocusCalendar: View {
                     navButton("chevron.left") { shift(-1) }
                     navButton("chevron.right") { shift(1) }
                 }
-                .frame(height: 34)
+                .frame(height: 36)
             }
 
             Grid(horizontalSpacing: 2, verticalSpacing: 2) {
@@ -439,7 +443,7 @@ private struct FocusCalendar: View {
                     .foregroundStyle(timeColor)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 24, maxHeight: .infinity)
         .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
         .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
         .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? Theme.text : .clear, lineWidth: 1))
@@ -479,7 +483,7 @@ private struct FocusCalendar: View {
             navButton("checkmark") { commit(date) }
             navButton("xmark") { editing = nil }
         }
-        .frame(height: 34)
+        .frame(height: 36)
         .onExitCommand { editing = nil }
     }
 
