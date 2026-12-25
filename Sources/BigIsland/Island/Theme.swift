@@ -11,6 +11,8 @@ enum Theme {
     static let line = Color(hex: 0x2A2A2C)
     /// Выбранный сегмент, заполнение кнопки с удержанием, граница арки.
     static let press = Color(hex: 0x3A3A3D)
+    /// Верх арки, в которой стоит Pass.
+    static let doorTop = Color(hex: 0x222224)
     static let text = Color(hex: 0xF2F2F0)
     static let muted = Color(hex: 0x98989C)
     static let faint = Color(hex: 0x66666A)
@@ -115,19 +117,21 @@ struct RoundButtonStyle: ButtonStyle {
     }
 }
 
-/// Капсула-выбор (тон, часы, вид жеста): выбранная обведена белым.
+/// Капсула-выбор (тон, часы, вид жеста): выбранная обведена белым, как тон на телефоне.
+/// `large` — телефонный размер 44/17; мелкая — где три ряда не влезают по высоте.
 struct ChipStyle: ButtonStyle {
     var selected = false
     var wide = false
+    var large = false
 
     func makeBody(configuration: Configuration) -> some View {
         Pressable(pressed: configuration.isPressed) {
             configuration.label
-                .font(.system(size: 13))
+                .font(.system(size: large ? 17 : 13))
                 .lineLimit(1)
-                .foregroundStyle(selected ? Theme.text : Theme.muted)
-                .padding(.horizontal, 10)
-                .frame(maxWidth: wide ? .infinity : nil, minHeight: 30)
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: large ? 44 : 30)
                 .overlay(Capsule().strokeBorder(selected ? Theme.text : Theme.line))
                 .contentShape(Capsule())
         }
@@ -190,9 +194,21 @@ extension View {
             .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 
-    /// Поле ввода: капсула высотой 40.
-    func inputCapsule() -> some View {
-        padding(.horizontal, 16).frame(minHeight: 40).surface(Capsule())
+    /// Поле ввода: капсула, 40 в разговоре и 44 в настройках, как на телефоне.
+    func inputCapsule(height: CGFloat = 40) -> some View {
+        padding(.horizontal, 16).frame(minHeight: height).surface(Capsule())
+    }
+
+    /// Сегмент переключателя (вкладки, строгость): выбранный приподнят.
+    func segment(_ selected: Bool) -> some View {
+        font(.system(size: 13, weight: selected ? .semibold : .regular))
+            .foregroundStyle(selected ? Theme.text : Theme.muted)
+            .background(Capsule().fill(selected ? Theme.press : .clear))
+    }
+
+    /// Капсула, в которой лежат сегменты.
+    func segmented() -> some View {
+        padding(4).surface(Capsule())
     }
 
     /// Реплика человека: тёмный пузырь с границей справа, правый нижний угол острее.
@@ -207,8 +223,7 @@ extension View {
     }
 
     /// Строка списка с линией снизу.
-    func listRow(vertical: CGFloat = 10) -> some View {
-        padding(.vertical, vertical)
-            .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+    func listRow() -> some View {
+        overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 }

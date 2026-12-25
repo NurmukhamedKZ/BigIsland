@@ -368,6 +368,8 @@ struct ChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         ForEach(Array(chat.messages.enumerated()), id: \.offset) { _, message in bubble(message) }
+                        // Пока ответ пуст, спиннер стоит на его месте; дальше — под растущим текстом.
+                        if chat.isLoading, chat.messages.last?.content.isEmpty == false { spinner }
                         Color.clear.frame(height: 1).id("end")
                     }
                 }
@@ -394,6 +396,10 @@ struct ChatView: View {
         .onDrop(of: [.image, .fileURL], isTargeted: nil, perform: chat.drop)
         .onAppear { focused = true }
         .onChange(of: chat.shown) { focused = true }
+    }
+
+    private var spinner: some View {
+        ProgressView().controlSize(.small).tint(Theme.muted).accessibilityLabel("Жду ответа")
     }
 
     /// Как верхняя строка Check In: круглые кнопки по краям, подпись по центру.
@@ -433,7 +439,7 @@ struct ChatView: View {
                         Image(nsImage: NSImage(data: data) ?? NSImage())
                             .resizable().scaledToFill()
                             .frame(width: 48, height: 48)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
                             .overlay(alignment: .topTrailing) {
                                 Image(systemName: "xmark.circle.fill").font(.system(size: 12))
                                     .foregroundStyle(.white, .black).padding(2)
@@ -464,6 +470,7 @@ struct ChatView: View {
                 Image(systemName: chat.isLoading ? "stop.fill" : "arrow.up")
             }
             .buttonStyle(RoundButtonStyle())
+            .disabled(!chat.isLoading && chat.attached.isEmpty && chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel(chat.isLoading ? "Остановить" : "Отправить")
         }
     }
@@ -472,28 +479,28 @@ struct ChatView: View {
     @ViewBuilder
     private func bubble(_ message: ChatWindow.Message) -> some View {
         let user = message.role == "user"
-        let body = VStack(alignment: user ? .trailing : .leading, spacing: 8) {
+        let parts = VStack(alignment: user ? .trailing : .leading, spacing: 8) {
             ForEach(message.images ?? [], id: \.self) { name in
                 if let image = Self.image(name) {
                     Image(nsImage: image)
                         .resizable().scaledToFit()
                         .frame(maxWidth: 200, maxHeight: 160)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                 }
             }
             if !message.content.isEmpty {
                 Self.content(message.content)
             } else if !user {
-                Text("Думаю…").foregroundStyle(Theme.muted)
+                spinner
             }
         }
         .font(.system(size: 17))
         .textSelection(.enabled)
 
         if user {
-            body.userBubble()
+            parts.userBubble()
         } else {
-            body.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
+            parts.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

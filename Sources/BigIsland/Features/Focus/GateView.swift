@@ -12,10 +12,10 @@ struct GateView: View {
 
     var body: some View {
         if let chat = feature.chat {
-            VStack(spacing: 12) {
+            VStack(spacing: 16) {
                 PanelBar(title: "\(chat.name) · Gatekeeper", closeLabel: "Закрыть разговор", close: feature.dismissChat)
                 HStack(alignment: .bottom, spacing: 24) {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 16) {
                         messages(chat)
                         footer(chat)
                     }
@@ -39,7 +39,8 @@ struct GateView: View {
                         message(chat.messages[i].content, user: chat.messages[i].role == "user").id(i)
                     }
                     if chat.state == .sending {
-                        Text("Думает…").font(.system(size: 17)).foregroundStyle(Theme.muted)
+                        ProgressView().controlSize(.small).tint(Theme.muted)
+                            .accessibilityLabel("Жду ответа")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +59,7 @@ struct GateView: View {
             Text(text)
                 .font(.system(size: 22, weight: .medium))
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 360, alignment: .leading)
+                .frame(maxWidth: 300, alignment: .leading)
         }
     }
 
@@ -114,7 +115,7 @@ struct GateView: View {
             .padding(.top, 48)
             .padding([.horizontal, .bottom], 16)
             .frame(width: 280)
-            .background(LinearGradient(stops: [.init(color: Color(hex: 0x222224), location: 0), .init(color: Theme.surface, location: 0.75)],
+            .background(LinearGradient(stops: [.init(color: Theme.doorTop, location: 0), .init(color: Theme.surface, location: 0.75)],
                                        startPoint: .top, endPoint: .bottom), in: arch)
             .overlay { arch.strokeBorder(Theme.press) }
         }
@@ -150,7 +151,7 @@ struct GateView: View {
             .font(.system(size: 17))
             Button(action: feature.send) { Image(systemName: "arrow.up") }
                 .buttonStyle(RoundButtonStyle())
-                .disabled(sending)
+                .disabled(sending || feature.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Отправить")
         }
     }

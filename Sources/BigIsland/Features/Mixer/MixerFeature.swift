@@ -334,7 +334,7 @@ struct MixerView: View {
 
     private func row(_ app: MixerFeature.App) -> some View {
         let setting = feature.settings[app.id] ?? MixerFeature.Setting()
-        return HStack(spacing: 10) {
+        return HStack(spacing: 12) {
             Image(nsImage: app.icon)
                 .resizable()
                 .frame(width: 24, height: 24)
@@ -358,11 +358,11 @@ struct MixerView: View {
             Button { feature.toggleMute(app.id) } label: {
                 Image(systemName: setting.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
-            .buttonStyle(RoundButtonStyle(size: 32))
+            .buttonStyle(RoundButtonStyle())
             .accessibilityLabel(setting.muted ? "Включить звук" : "Выключить звук")
         }
         .frame(height: Self.rowHeight - 1)
-        .listRow(vertical: 0)
+        .listRow()
         .frame(height: Self.rowHeight)
     }
 }

@@ -84,18 +84,15 @@ struct IslandView: View {
                 let selected = feature.id == model.selectedFeature?.id
                 Button { select(feature) } label: {
                     Label(feature.title, systemImage: feature.icon)
-                        .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Theme.text : Theme.muted)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 16)
                         .frame(height: 32)
-                        .background(Capsule().fill(selected ? Theme.press : .clear))
+                        .segment(selected)
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .surface(Capsule())
+        .segmented()
     }
 
     private func select(_ feature: any IslandFeature) {

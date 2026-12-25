@@ -132,7 +132,7 @@ struct AwakeView: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .lineLimit(3)
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach([0, 1, 2, 4, 8], id: \.self) { h in
                     Button(h == 0 ? "∞" : "\(h) ч") { feature.hours = h }
                         .buttonStyle(ChipStyle(selected: feature.hours == h, wide: true))

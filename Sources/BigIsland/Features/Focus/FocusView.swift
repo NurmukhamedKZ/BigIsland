@@ -78,7 +78,7 @@ private struct TargetIcon: View {
 }
 
 /// Капсула-кнопка выбора приложения.
-private func item(@ViewBuilder _ content: () -> some View) -> some View {
+private func capsuleItem(@ViewBuilder _ content: () -> some View) -> some View {
     HStack(spacing: 8, content: content)
         .font(.system(size: 15))
         .foregroundStyle(Theme.text)
@@ -101,7 +101,7 @@ private struct AskPicker: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(feature.settings.distractors, id: \.self) { target in
                         Button { onPick(target) } label: {
-                            item { TargetLabel(target: target); Spacer(minLength: 0) }
+                            capsuleItem { TargetLabel(target: target); Spacer(minLength: 0) }
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -131,7 +131,7 @@ private struct StartBanner: View {
                 .buttonStyle(PrimaryButtonStyle(height: 40, wide: false))
                 .fixedSize()
         }
-        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 6)
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 4)
         .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }
@@ -167,7 +167,7 @@ private struct TodayPanel: View {
                     .accessibilityLabel("Настройки Фокуса")
             }
 
-            if feature.phase == .rest { rest } else { deep }
+            deep
 
             Spacer(minLength: 0)
 
@@ -216,20 +216,6 @@ private struct TodayPanel: View {
         .card(padding: 24)
     }
 
-    private var rest: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Отдых").caption()
-            Text(clock(feature.phaseClock))
-                .bigDigits(76)
-                .foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            TickScale(value: 1 - feature.phaseProgress)
-            Text("осталось\(feature.restEndsAt.map { " · до \($0.formatted(date: .omitted, time: .shortened))" } ?? "")")
-                .caption()
-        }
-        .card(padding: 24)
-    }
-
     /// Почему часы идут или стоят: одна строка, без догадок.
     private func status(now: Date) -> (text: String, color: Color) {
         if let pass = feature.passes.filter({ $0.value > now }).max(by: { $0.value < $1.value }) {
@@ -254,33 +240,40 @@ private struct TodayPanel: View {
 
 // MARK: - Ручной секундомер (бывший Pomodoro)
 
-/// Кнопки сессии внизу, как главная кнопка телефона.
+/// Кнопки сессии внизу, как главная кнопка телефона; в отдыхе над ними шкала остатка.
 private struct PomodoroStrip: View {
     @ObservedObject var feature: FocusFeature
 
     var body: some View {
         let phase = feature.phase
 
-        HStack(spacing: 8) {
-            if phase == .study {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Учёба").caption()
-                    Text(clock(feature.phaseClock))
-                        .font(.system(size: 19, design: .monospaced))
-                        .foregroundStyle(Theme.text)
-                        .fixedSize()
-                }
-                Button("Отдых", action: feature.finishStudy)
-                    .buttonStyle(QuietButtonStyle())
-            } else {
-                Button("Учиться", action: feature.startStudy)
-                    .buttonStyle(PrimaryButtonStyle())
+        VStack(spacing: 8) {
+            if phase == .rest {
+                TickScale(value: 1 - feature.phaseProgress)
             }
-            if phase != .idle {
-                Button(action: feature.endSession) { Image(systemName: "stop.fill") }
-                    .buttonStyle(RoundButtonStyle())
-                    .help("Закончить сессию")
-                    .accessibilityLabel("Закончить сессию")
+            HStack(spacing: 8) {
+                if phase != .idle {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(phase == .study ? "Учёба" : "Отдых, осталось").caption()
+                        Text(clock(feature.phaseClock))
+                            .font(.system(size: 19, design: .monospaced))
+                            .foregroundStyle(Theme.text)
+                    }
+                    .fixedSize()
+                }
+                if phase == .study {
+                    Button("Отдых", action: feature.finishStudy)
+                        .buttonStyle(QuietButtonStyle())
+                } else {
+                    Button("Учиться", action: feature.startStudy)
+                        .buttonStyle(PrimaryButtonStyle())
+                }
+                if phase != .idle {
+                    Button(action: feature.endSession) { Image(systemName: "stop.fill") }
+                        .buttonStyle(RoundButtonStyle())
+                        .help("Закончить сессию")
+                        .accessibilityLabel("Закончить сессию")
+                }
             }
         }
     }
@@ -332,7 +325,7 @@ struct TopPillView: View {
         let urgent = showGrace && graceLeft <= 10
         HStack(spacing: 8) {
             Image(systemName: showGrace ? "shield.fill" : "cup.and.saucer.fill").font(.system(size: 13))
-            Text(showGrace ? feature.graceTitle : "Отдых").font(.system(size: 15, weight: .medium))
+            Text(showGrace ? feature.graceTitle : "Отдых").font(.system(size: 15, weight: .medium)).lineLimit(1)
             Text(countdown(showGrace ? graceLeft : restLeft)).font(.system(size: 17, design: .monospaced))
         }
         .foregroundStyle(urgent ? Theme.onAccent : Theme.text)
@@ -387,11 +380,13 @@ private struct FocusCalendar: View {
                         Text("\(Self.monthFormatter.string(from: first).capitalized) \(String(cal.component(.year, from: first)))")
                             .font(.system(size: 22, weight: .medium))
                             .lineLimit(1).minimumScaleFactor(0.8)
-                        Text("дней в цели: \(monthWin)").caption()
+                        HStack(spacing: 4) {
+                            Text("дней в цели: \(monthWin)").caption()
+                            Button("Сегодня") { month = Date() }
+                                .buttonStyle(QuietButtonStyle(height: 18, wide: false))
+                        }
                     }
                     Spacer(minLength: 0)
-                    Button("Сегодня") { month = Date() }
-                        .buttonStyle(QuietButtonStyle(height: 32, wide: false))
                     navButton("chevron.left") { shift(-1) }
                     navButton("chevron.right") { shift(1) }
                 }
@@ -503,7 +498,7 @@ private struct FocusCalendar: View {
     private func shift(_ months: Int) { month = Self.calendar.date(byAdding: .month, value: months, to: month)! }
     private func navButton(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: icon) }
-            .buttonStyle(RoundButtonStyle(size: 32))
+            .buttonStyle(RoundButtonStyle())
             .accessibilityLabel(icon == "checkmark" ? "Сохранить" : (icon == "xmark" ? "Отмена" : (icon == "chevron.left" ? "Назад" : "Вперёд")))
     }
 }
@@ -530,8 +525,8 @@ private struct SettingsScreen: View {
                 Button(action: onBack) { Image(systemName: "chevron.left") }
                     .buttonStyle(RoundButtonStyle())
                     .accessibilityLabel("Назад")
-                Text("Настройки Фокуса")
-                    .font(.system(size: 22, weight: .semibold))
+                Text("Настройки")
+                    .font(.system(size: 34, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Spacer(minLength: 0)
                 ForEach(Page.allCases, id: \.self) { p in
@@ -563,7 +558,7 @@ private struct SettingsScreen: View {
                             feature.addDistractor(app.id)
                             picking = false
                         } label: {
-                            item { TargetIcon(image: app.icon); Text(app.name).lineLimit(1); Spacer(minLength: 0) }
+                            capsuleItem { TargetIcon(image: app.icon); Text(app.name).lineLimit(1); Spacer(minLength: 0) }
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -617,7 +612,7 @@ private struct SettingsScreen: View {
             }
         }
         .frame(height: 44)
-        .listRow(vertical: 0)
+        .listRow()
     }
 
     private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -645,10 +640,14 @@ private struct SettingsScreen: View {
             input("Ради чего ты это блокируешь", text: Binding(get: { feature.settings.goal }, set: { feature.setGoal($0) }),
                   field: .goal)
         }
-        HStack(spacing: 8) {
-            label("Тон")
-            ForEach(Gatekeeper.tones, id: \.id) { tone in
-                chip(tone.name, on: settings.tone == tone.id) { feature.setTone(tone.id) }
+        HStack(alignment: .top, spacing: 8) {
+            label("Тон").frame(height: 44)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(Gatekeeper.tones, id: \.id) { tone in
+                    Button(tone.name) { feature.setTone(tone.id) }
+                        .buttonStyle(ChipStyle(selected: settings.tone == tone.id, wide: true, large: true))
+                        .accessibilityAddTraits(settings.tone == tone.id ? .isSelected : [])
+                }
             }
         }
         HStack(spacing: 8) {
@@ -659,17 +658,14 @@ private struct SettingsScreen: View {
                     let on = settings.strictness == level
                     Button { feature.setStrictness(level, now: Date()) } label: {
                         Text("\(level)")
-                            .font(.system(size: 13, weight: on ? .semibold : .regular))
-                            .foregroundStyle(on ? Theme.text : Theme.muted)
                             .frame(width: 40, height: 28)
-                            .background(Capsule().fill(on ? Theme.press : .clear))
+                            .segment(on)
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .padding(3)
-            .surface(Capsule())
+            .segmented()
             if let lowering = settings.lowering {
                 Text("станет \(lowering.strictness) через \(countdown(lowering.at.timeIntervalSince(feature.tickNow)))")
                     .caption().monospacedDigit()
@@ -732,10 +728,10 @@ private struct SettingsScreen: View {
     private func input(_ placeholder: String, text: Binding<String>, field: Field, width: CGFloat? = nil) -> some View {
         TextField(placeholder, text: text, prompt: Text(placeholder).foregroundStyle(Theme.muted))
             .textFieldStyle(.plain)
-            .font(.system(size: 15))
+            .font(.system(size: 17))
             .focused($focus, equals: field)
             .frame(width: width.map { $0 - 32 })
-            .inputCapsule()
+            .inputCapsule(height: 44)
             // Вся плашка — зона клика, а не только строка текста.
             .contentShape(Rectangle())
             .onTapGesture {

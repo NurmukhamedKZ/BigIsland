@@ -19,11 +19,13 @@ colors:
 
 typography:             # explicit point sizes: macOS text styles are smaller than iOS ones
   countdown:     { size: 76, weight: 300, design: monospaced, tracking: -4 }  # deep time, rest, Pass and Hold
-  title:         { size: 22, weight: 500 }   # month, start banner; settings title is semibold
+  screen-title:  { size: 34, weight: 600 }   # «Настройки» of Focus
+  title:         { size: 22, weight: 500 }   # month, start banner
   gatekeeper:    { size: 22, weight: 500 }   # its replies, no bubble
   body:          { size: 17, weight: 400 }   # your replies, chat window text, fields in conversations, card titles
   button:        { size: 17, weight: 600 }   # primary; quiet is 500; compact (height < 48) is 15
   row:           { size: 16, weight: 400 }   # list rows
+  row-value:     { size: 19, weight: 400, design: monospaced } # session clock
   secondary:     { size: 15, weight: 400 }   # status lines, unit lines
   caption:       { size: 13, weight: 400, color: muted }
   calendar:      { size: 11 }                # weekday headers and time in a cell
@@ -69,10 +71,10 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 - `PrimaryButtonStyle`: white capsule, 54 high, full width. `height: 32/40, wide: false` for a button inside a row.
 - `QuietButtonStyle`: muted text, no border.
 - `RoundButtonStyle`: 40 circle (32 in dense rows), surface with a line border, muted icon. Every icon button is round.
-- `ChipStyle`: a choice among several; the selected one has a white border.
-- Segmented control (strictness, tab bar): surface capsule, the selected segment filled with `press`.
+- `ChipStyle`: a choice among several; the selected one has a white border. `large: true` is the phone size (44, 17 pt, used for the tone); the compact one (30, 13 pt) is for the rows that would not fit the island otherwise (hours, gestures, page tabs).
+- `segment(_:)` inside `segmented()` (strictness, tab bar): surface capsule, the selected segment filled with `press`.
 - `TickScale`: 30 ticks 2 pt wide, 14 high, every fifth 22. Under the big digits instead of a progress bar.
-- `userBubble()`, `surface()`, `card(padding:)`, `inputCapsule()`, `listRow()` (1 pt separator below), `Haze`.
+- `userBubble()`, `surface()`, `card(padding:)`, `inputCapsule(height:)` (40 in conversations, 44 in settings), `listRow()` (1 pt separator below), `Haze`.
 - `HoldButton` (FocusView): the phone's emergency pass button (48, outlined, muted) filled with `press` while held. Unavailable loses the outline, not the contrast.
 - Arch (GateView): gradient `#222224` → surface at 75 %, border `press`; countdown, what it means and until when, «Готово» (primary) or «Закрыть» (quiet).
 - Calendar day: studied ≥ half goal = `line` fill; goal reached = accent fill; today = 2 pt ring. Sliders are own capsules (system ones render gray in the inactive panel).
