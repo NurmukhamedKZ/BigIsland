@@ -305,7 +305,7 @@ struct MixerView: View {
         VStack(alignment: .leading, spacing: 8) {
             if feature.apps.isEmpty {
                 Text("Сейчас ничего не играет")
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
                 Text("Здесь появятся приложения со звуком: браузер, музыка, звонки. У каждого — своя громкость.")
                     .caption()
@@ -330,18 +330,18 @@ struct MixerView: View {
         .onDisappear { feature.setVisible(false) }
     }
 
-    private static let rowHeight: CGFloat = 56
+    private static let rowHeight: CGFloat = 44
 
     private func row(_ app: MixerFeature.App) -> some View {
         let setting = feature.settings[app.id] ?? MixerFeature.Setting()
         return HStack(spacing: 12) {
             Image(nsImage: app.icon)
                 .resizable()
-                .frame(width: 24, height: 24)
+                .frame(width: 20, height: 20)
                 .opacity(app.playing ? 1 : 0.5)
             VStack(alignment: .leading, spacing: 0) {
                 Text(app.name)
-                    .font(.system(size: 16))
+                    .font(.system(size: 13))
                     .foregroundStyle(app.playing ? Theme.text : Theme.muted)
                     .lineLimit(1)
                 // 100% в середине — прилипаем к нему, чтобы тап снимался.
@@ -351,14 +351,14 @@ struct MixerView: View {
                     .accessibilityLabel("Громкость \(app.name)")
             }
             Text("\(Int((setting.volume * 100).rounded()))%")
-                .font(.system(size: 17, design: .monospaced))
+                .font(.system(size: 15, design: .monospaced))
                 .foregroundStyle(setting.muted ? Theme.muted : Theme.text)
                 .fixedSize()
                 .frame(width: 52, alignment: .trailing)
             Button { feature.toggleMute(app.id) } label: {
                 Image(systemName: setting.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
-            .buttonStyle(RoundButtonStyle())
+            .buttonStyle(RoundButtonStyle(size: 28))
             .accessibilityLabel(setting.muted ? "Включить звук" : "Выключить звук")
         }
         .frame(height: Self.rowHeight - 1)
@@ -389,7 +389,7 @@ private struct VolumeSlider: View {
                 set(2 * Float(min(max(($0.location.x - knob / 2) / travel, 0), 1)))
             })
         }
-        .frame(height: 22)
+        .frame(height: 18)
         .accessibilityElement()
         .accessibilityValue("\(Int((value * 100).rounded()))%")
         .accessibilityAdjustableAction { set(min(max(value + ($0 == .increment ? 0.1 : -0.1), 0), 2)) }

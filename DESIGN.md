@@ -17,40 +17,40 @@ colors:
   haze-top: "#2E2E31"   # 320 pt circle, blur 70, opacity 0.8, offset (-110, -90) from top left
   haze-bottom: "#262628" # 280 pt circle, blur 70, opacity 0.65, offset (140, -60) from bottom right
 
-typography:             # explicit point sizes: macOS text styles are smaller than iOS ones
-  countdown:     { size: 76, weight: 300, design: monospaced, tracking: -4 }  # deep time, rest, Pass and Hold
-  screen-title:  { size: 34, weight: 600 }   # «Настройки» of Focus
-  title:         { size: 22, weight: 500 }   # month, start banner
-  gatekeeper:    { size: 22, weight: 500 }   # its replies, no bubble
-  body:          { size: 17, weight: 400 }   # your replies, chat window text, fields in conversations, card titles
-  button:        { size: 17, weight: 600 }   # primary; quiet is 500; compact (height < 48) is 15
-  row:           { size: 16, weight: 400 }   # list rows
-  row-value:     { size: 19, weight: 400, design: monospaced } # session clock
-  secondary:     { size: 15, weight: 400 }   # status lines, unit lines
+typography:             # explicit point sizes. Smaller than the phone's: the island is 300 pt of content
+  countdown:     { size: 52, weight: 300, design: monospaced, tracking: -2 }  # deep time, Pass and Hold; typeclip 44
+  screen-title:  { size: 22, weight: 600 }   # «Настройки» of Focus
+  gatekeeper:    { size: 19, weight: 500 }   # its replies, no bubble
+  title:         { size: 17, weight: 500 }   # month, start banner
+  body:          { size: 15, weight: 400 }   # your replies, fields in conversations, card titles; chat window 17
+  button:        { size: 15, weight: 600 }   # primary; quiet is 500; compact (height < 36) is 13
+  secondary:     { size: 13, weight: 400 }   # status lines, list rows, settings fields
+  row-value:     { size: 15, weight: 400, design: monospaced } # session clock, volume
   caption:       { size: 13, weight: 400, color: muted }
-  calendar:      { size: 11 }                # weekday headers and time in a cell
+  small:         { size: 12 }                # compact chips and card descriptions
+  calendar:      { size: 10-11 }             # weekday headers and cells
 
 rounded:
   cell: 8          # Theme.radius: calendar cells
   card: 22         # Theme.cardRadius: cards, screenshot thumbnails, chat window
   bubble: "20, bottom right 6"
-  arch: "top 132 on width 280, bottom 22"
+  arch: "top 112 on width 240, bottom 22"
   island: 28       # expanded island bottom corners (8 when collapsed)
   pill: capsule    # buttons, chips, fields, tab bar
 
 spacing:
   steps: [4, 8, 12, 16, 24]
   island-inset: 24    # horizontal padding of header and content
-  content-top: 8
-  content-bottom: 12
-  cards-gap: 12
+  content-top: 6
+  content-bottom: 8
+  cards-gap: 8
   columns-gap: 24     # Focus: today and calendar, conversation and arch
-  card-padding: 16    # 24 for the card with the big countdown
+  card-padding: 16    # 12 on the Tools and Settings tabs and the failure card
 ---
 
 ## Overview
 
-The island copies the phone app (`sakshy`: `docs/design.md`, `ios/Sakshy/Theme.swift`, read only). Copy its details exactly, not "in the same spirit". The one difference: at the top, around the camera, the island stays pure black, and the spots start below the notch behind a 40 pt fade.
+The island copies the phone app (`sakshy`: `docs/design.md`, `ios/Sakshy/Theme.swift`, read only). Copy its details exactly, not "in the same spirit". Two differences: at the top, around the camera, the island stays pure black (the spots start below the notch behind a 40 pt fade), and everything is scaled down to the island height, which the owner wants unchanged.
 
 It is always dark. There is no colour accent: white marks what is active or primary, grey everything else.
 
@@ -58,27 +58,27 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 
 ## Layout
 
-- Expanded island: 700 pt wide, one height for every tab (`IslandModel.contentHeight` = 400, plus notch and the 50 pt tab bar). Tabs of different height would move the bar away from the cursor and collapse the island.
-- Content is large and sparse. Cards only where they group something, and they hug their content: empty space is background.
+- Expanded island: 700 pt wide, one height for every tab (`IslandModel.contentHeight` = 300, plus notch and the 42 pt tab bar). Don't make the island taller to fit something: make the thing smaller. Check the worst cases (start banner over a screen, a six-week month). Tabs of different height would move the bar away from the cursor and collapse the island.
+- Cards only where they group something, and they hug their content: empty space is background.
 - Header row = notch height; only feature status badges on the right, the centre is left for the camera.
 - Focus: left column 300 pt (status line with round buttons, the countdown card, the main button at the bottom), calendar on the right without a card.
 - Gatekeeper: round close button and a centred caption, then the conversation (column up to 440 pt); a Pass or a Hold stands in an arch to the right of it.
-- Screenshots: caption and two rows of 200x150 thumbnails, no card around them.
+- Screenshots: two rows of 180x130 thumbnails, no card around them.
 - Tools: two columns of cards («Набор», «Звук»). Settings: «Раскладка» and «Не спать» in a row, «Жесты» under them.
 
 ## Components (all in `Theme.swift` unless said otherwise)
 
-- `PrimaryButtonStyle`: white capsule, 54 high, full width. `height: 32/40, wide: false` for a button inside a row.
+- `PrimaryButtonStyle`: white capsule, 40 high (phone: 54), full width. `height: 24/32/36, wide: false` for a button inside a row.
 - `QuietButtonStyle`: muted text, no border.
-- `RoundButtonStyle`: 40 circle (32 in dense rows), surface with a line border, muted icon. Every icon button is round.
-- `ChipStyle`: a choice among several; the selected one has a white border. `large: true` is the phone size (44, 17 pt, used for the tone); the compact one (30, 13 pt) is for the rows that would not fit the island otherwise (hours, gestures, page tabs).
+- `RoundButtonStyle`: 32 circle (28 in the mixer, 40 in the chat window), surface with a line border, muted icon. Every icon button is round.
+- `ChipStyle`: a choice among several; the selected one has a white border. 24 high, 12 pt; `large: true` (32, 15 pt) for the Gatekeeper tone.
 - `segment(_:)` inside `segmented()` (strictness, tab bar): surface capsule, the selected segment filled with `press`.
-- `TickScale`: 30 ticks 2 pt wide, 14 high, every fifth 22. Under the big digits instead of a progress bar.
-- `userBubble()`, `surface()`, `card(padding:)`, `inputCapsule(height:)` (40 in conversations, 44 in settings), `listRow()` (1 pt separator below), `Haze`.
-- `HoldButton` (FocusView): the phone's emergency pass button (48, outlined, muted) filled with `press` while held. Unavailable loses the outline, not the contrast.
+- `TickScale`: 30 ticks 2 pt wide, 10 high, every fifth 16. Under the big digits instead of a progress bar.
+- `userBubble()`, `surface()`, `card(padding:)`, `inputCapsule(height:)` (36 in conversations, 32 in settings), `listRow()` (1 pt separator below), `Haze`.
+- `HoldButton` (FocusView): the phone's emergency pass button (36, outlined, muted) filled with `press` while held. Unavailable loses the outline, not the contrast.
 - Arch (GateView): gradient `#222224` → surface at 75 %, border `press`; countdown, what it means and until when, «Готово» (primary) or «Закрыть» (quiet).
 - Calendar day: studied ≥ half goal = `line` fill; goal reached = accent fill; today = 2 pt ring. Sliders are own capsules (system ones render gray in the inactive panel).
-- Chat window: the same background, round buttons around a centred caption, your messages in `userBubble()`, answers as plain 17 pt text, a capsule field and a round send button.
+- Chat window: the same background, round buttons around a centred caption, your messages in `userBubble()`, answers as plain 17 pt text (it is a separate window, so it keeps the larger sizes), a capsule field and a round send button.
 
 ## Interaction
 

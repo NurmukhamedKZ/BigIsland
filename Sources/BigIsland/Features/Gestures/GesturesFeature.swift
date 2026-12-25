@@ -247,17 +247,16 @@ struct GesturesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Text(feature.hasAccess ? "Касание тачпада" : "Нужен «Универсальный доступ»")
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(feature.hasAccess ? Theme.text : Theme.muted)
                 Spacer(minLength: 0)
                 if let last = feature.lastTap {
                     Text("Последнее: \(Self.name(last))").caption()
                 }
             }
-            .padding(.bottom, 4)
             ForEach(GesturesFeature.fingerCounts, id: \.self) { row($0) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -278,7 +277,7 @@ struct GesturesView: View {
             detail(fingers).padding(.leading, 6)
             Spacer(minLength: 0)
         }
-        .frame(height: 30)
+        .frame(height: 24)
     }
 
     @ViewBuilder
@@ -290,7 +289,7 @@ struct GesturesView: View {
                 Text(label)
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 12).frame(height: 30)
+                    .padding(.horizontal, 12).frame(height: 24)
                     .surface(Capsule())
             }
             .buttonStyle(PressStyle())
@@ -299,7 +298,7 @@ struct GesturesView: View {
             TextField("open -a Safari", text: Binding(get: { command }, set: { feature.set(.shell($0), for: fingers) }))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, design: .monospaced))
-                .padding(.horizontal, 12).frame(height: 30)
+                .padding(.horizontal, 12).frame(height: 24)
                 .surface(Capsule())
         }
     }

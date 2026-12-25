@@ -9,7 +9,7 @@ struct FocusView: View {
     @State private var typeNow = false
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             // Ожидание старта — баннер над обычным экраном: статистика и настройки остаются доступны.
             if feature.pendingStart {
                 StartBanner(feature: feature)
@@ -83,7 +83,7 @@ private func capsuleItem(@ViewBuilder _ content: () -> some View) -> some View {
         .font(.system(size: 15))
         .foregroundStyle(Theme.text)
         .padding(.horizontal, 16)
-        .frame(height: 40)
+        .frame(height: 32)
         .surface(Capsule())
 }
 
@@ -122,13 +122,13 @@ private struct StartBanner: View {
         let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "приложение"
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Начать обучение?").font(.system(size: 22, weight: .medium))
+                Text("Начать обучение?").font(.system(size: 17, weight: .medium))
                 Text("\(app) · пока не нажмёшь, время не идёт").caption().lineLimit(1)
             }
             .foregroundStyle(Theme.text)
             Spacer(minLength: 8)
             Button("Начать", action: feature.confirmPendingStart)
-                .buttonStyle(PrimaryButtonStyle(height: 40, wide: false))
+                .buttonStyle(PrimaryButtonStyle(height: 32, wide: false))
                 .fixedSize()
         }
         .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 4)
@@ -147,10 +147,10 @@ private struct TodayPanel: View {
         let now = feature.tickNow
         let st = status(now: now)
 
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
                 Text(st.text)
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(st.color)
                     .lineLimit(2)
                 Spacer(minLength: 0)
@@ -183,7 +183,7 @@ private struct TodayPanel: View {
         let today = feature.today
         let target = feature.settings.deepTargetSec
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text("Глубокая работа").caption()
                 if feature.streakDays > 0 {
@@ -198,7 +198,7 @@ private struct TodayPanel: View {
                 Text("из \(hours(target))").caption()
             }
             Text(clock(today.deep))
-                .bigDigits(76)
+                .bigDigits(52)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,7 +213,7 @@ private struct TodayPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .card(padding: 24)
+        .card()
     }
 
     /// Почему часы идут или стоят: одна строка, без догадок.
@@ -256,7 +256,7 @@ private struct PomodoroStrip: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(phase == .study ? "Учёба" : "Отдых, осталось").caption()
                         Text(clock(feature.phaseClock))
-                            .font(.system(size: 19, design: .monospaced))
+                            .font(.system(size: 15, design: .monospaced))
                             .foregroundStyle(Theme.text)
                     }
                     .fixedSize()
@@ -371,26 +371,26 @@ private struct FocusCalendar: View {
             (0..<7).contains { cal.isDate(dates[r * 7 + $0], equalTo: first, toGranularity: .month) }
         }.count
 
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if let editing {
                 editor(editing)
             } else {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(Self.monthFormatter.string(from: first).capitalized) \(String(cal.component(.year, from: first)))")
-                            .font(.system(size: 22, weight: .medium))
+                            .font(.system(size: 17, weight: .medium))
                             .lineLimit(1).minimumScaleFactor(0.8)
                         HStack(spacing: 4) {
                             Text("дней в цели: \(monthWin)").caption()
                             Button("Сегодня") { month = Date() }
-                                .buttonStyle(QuietButtonStyle(height: 18, wide: false))
+                                .buttonStyle(QuietButtonStyle(height: 16, wide: false))
                         }
                     }
                     Spacer(minLength: 0)
                     navButton("chevron.left") { shift(-1) }
                     navButton("chevron.right") { shift(1) }
                 }
-                .frame(height: 40)
+                .frame(height: 34)
             }
 
             Grid(horizontalSpacing: 2, verticalSpacing: 2) {
@@ -430,7 +430,7 @@ private struct FocusCalendar: View {
         let timeColor: Color = win ? Theme.onAccent : (half ? Theme.accent : Theme.muted)
         return VStack(spacing: 0) {
             Text(String(cal.component(.day, from: date)))
-                .font(.system(size: has ? 11 : 13))
+                .font(.system(size: has ? 10 : 11))
                 .foregroundStyle(dayColor)
             if has {
                 Text(compact(seconds))
@@ -438,7 +438,7 @@ private struct FocusCalendar: View {
                     .foregroundStyle(timeColor)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 40)
+        .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 34)
         .background(shape.fill(win ? Theme.accent : (half ? Theme.line : .clear)))
         .overlay(shape.strokeBorder(isToday ? (win ? Theme.muted : Theme.accent) : .clear, lineWidth: 2))
         .overlay(shape.strokeBorder(editing.map { cal.isDate($0, inSameDayAs: date) } == true ? Theme.text : .clear, lineWidth: 1))
@@ -471,14 +471,14 @@ private struct FocusCalendar: View {
         fmt.dateFormat = "d MMMM"
         return HStack(spacing: 8) {
             Text(fmt.string(from: date))
-                .font(.system(size: 22, weight: .medium))
+                .font(.system(size: 17, weight: .medium))
             Spacer()
             field($hours, unit: "ч").focused($hoursFocused)
             field($minutes, unit: "м")
             navButton("checkmark") { commit(date) }
             navButton("xmark") { editing = nil }
         }
-        .frame(height: 40)
+        .frame(height: 34)
         .onExitCommand { editing = nil }
     }
 
@@ -486,12 +486,12 @@ private struct FocusCalendar: View {
         HStack(spacing: 4) {
             TextField("0", text: text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 17, design: .monospaced))
-                .multilineTextAlignment(.trailing).frame(width: 26)
+                .font(.system(size: 15, design: .monospaced))
+                .multilineTextAlignment(.trailing).frame(width: 24)
                 .onSubmit { if let editing { commit(editing) } }
             Text(unit).caption()
         }
-        .padding(.horizontal, 12).frame(height: 40)
+        .padding(.horizontal, 12).frame(height: 32)
         .surface(Capsule())
     }
 
@@ -520,13 +520,13 @@ private struct SettingsScreen: View {
     @FocusState private var focus: Field?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Button(action: onBack) { Image(systemName: "chevron.left") }
                     .buttonStyle(RoundButtonStyle())
                     .accessibilityLabel("Назад")
                 Text("Настройки")
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Spacer(minLength: 0)
                 ForEach(Page.allCases, id: \.self) { p in
@@ -596,7 +596,7 @@ private struct SettingsScreen: View {
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) { TargetLabel(target: target) }
-                    .font(.system(size: 16))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text)
                 if let removal {
                     Text("уберётся через \(countdown(removal.timeIntervalSince(feature.tickNow)))")
@@ -611,13 +611,13 @@ private struct SettingsScreen: View {
                     .help("Пропадёт из списка через час")
             }
         }
-        .frame(height: 44)
+        .frame(height: 36)
         .listRow()
     }
 
     private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
-            .buttonStyle(QuietButtonStyle(height: 32, wide: false))
+            .buttonStyle(QuietButtonStyle(height: 24, wide: false))
             .fixedSize()
     }
 
@@ -634,15 +634,13 @@ private struct SettingsScreen: View {
             label("Твоё имя")
             input("Как к тебе обращаться", text: Binding(get: { feature.settings.userName }, set: { feature.setUserName($0) }),
                   field: .name)
-        }
-        HStack(spacing: 8) {
-            label("Цель")
+            Text("Цель").caption()
             input("Ради чего ты это блокируешь", text: Binding(get: { feature.settings.goal }, set: { feature.setGoal($0) }),
                   field: .goal)
         }
         HStack(alignment: .top, spacing: 8) {
-            label("Тон").frame(height: 44)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            label("Тон").frame(height: 32)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 6) {
                 ForEach(Gatekeeper.tones, id: \.id) { tone in
                     Button(tone.name) { feature.setTone(tone.id) }
                         .buttonStyle(ChipStyle(selected: settings.tone == tone.id, wide: true, large: true))
@@ -658,7 +656,7 @@ private struct SettingsScreen: View {
                     let on = settings.strictness == level
                     Button { feature.setStrictness(level, now: Date()) } label: {
                         Text("\(level)")
-                            .frame(width: 40, height: 28)
+                            .frame(width: 40, height: 26)
                             .segment(on)
                     }
                     .buttonStyle(PressStyle())
@@ -728,10 +726,10 @@ private struct SettingsScreen: View {
     private func input(_ placeholder: String, text: Binding<String>, field: Field, width: CGFloat? = nil) -> some View {
         TextField(placeholder, text: text, prompt: Text(placeholder).foregroundStyle(Theme.muted))
             .textFieldStyle(.plain)
-            .font(.system(size: 17))
+            .font(.system(size: 13))
             .focused($focus, equals: field)
             .frame(width: width.map { $0 - 32 })
-            .inputCapsule(height: 44)
+            .inputCapsule(height: 32)
             // Вся плашка — зона клика, а не только строка текста.
             .contentShape(Rectangle())
             .onTapGesture {
@@ -763,7 +761,7 @@ struct HoldButton: View {
                         // Отпустил — заполнение уезжает назад, а не пропадает.
                         .animation(pressStart == nil ? .linear(duration: 0.2) : nil, value: pressStart)
                     Text(title)
-                        .font(.system(size: 15))
+                        .font(.system(size: 13))
                         .lineLimit(1)
                         .foregroundStyle(enabled && pressStart != nil ? Theme.text : Theme.muted)
                         .padding(.horizontal, 16)
@@ -775,7 +773,7 @@ struct HoldButton: View {
                 .overlay(Capsule().strokeBorder(enabled ? Theme.line : .clear))
                 .contentShape(Capsule())
             }
-            .frame(height: 48)
+            .frame(height: 36)
             .gesture(drag)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)

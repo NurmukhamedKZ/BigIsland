@@ -67,8 +67,8 @@ struct IslandView: View {
 
             model.selectedFeature?.makeView()
                 .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             tabBar
@@ -85,7 +85,7 @@ struct IslandView: View {
                 Button { select(feature) } label: {
                     Label(feature.title, systemImage: feature.icon)
                         .padding(.horizontal, 16)
-                        .frame(height: 32)
+                        .frame(height: 28)
                         .segment(selected)
                 }
                 .buttonStyle(PressStyle())

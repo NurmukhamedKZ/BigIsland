@@ -26,17 +26,17 @@ final class CardsTab: IslandFeature {
         let axis = axis, groups = groups
         return AnyView(Group {
             if axis == .horizontal {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 8) {
                     ForEach(groups.indices, id: \.self) { column in
-                        VStack(spacing: 12) {
+                        VStack(spacing: 8) {
                             ForEach(groups[column].indices, id: \.self) { Self.card(groups[column][$0]) }
                         }
                     }
                 }
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: 8) {
                     ForEach(groups.indices, id: \.self) { row in
-                        HStack(spacing: 12) {
+                        HStack(spacing: 8) {
                             ForEach(groups[row].indices, id: \.self) { Self.card(groups[row][$0], fill: true) }
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -48,10 +48,10 @@ final class CardsTab: IslandFeature {
     }
 
     private static func card(_ feature: any IslandFeature, fill: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(feature.title).font(.system(size: 17))
+        VStack(alignment: .leading, spacing: 4) {
+            Text(feature.title).font(.system(size: 15))
             feature.makeView()
         }
-        .card(fill: fill)
+        .card(padding: 12, fill: fill)
     }
 }

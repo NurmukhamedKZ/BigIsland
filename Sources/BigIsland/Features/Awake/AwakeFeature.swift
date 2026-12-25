@@ -117,22 +117,23 @@ struct AwakeView: View {
     @ObservedObject var feature: AwakeFeature
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(feature.isOn ? feature.until.map { "Mac не уснёт до \($0.formatted(date: .omitted, time: .shortened))" } ?? "Mac не уснёт" : "Обычный сон")
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(feature.isOn ? Theme.text : Theme.muted)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 toggle
             }
+            .frame(minHeight: 24)
             // Ошибка вместо описания, а не под ним: высота карточки не растёт.
             Text(feature.error ?? "Даже с закрытой крышкой, можно убрать в сумку. Экран гаснет, всё остальное работает.")
-                .caption()
+                .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .lineLimit(3)
-            HStack(spacing: 8) {
+                .lineLimit(2)
+            HStack(spacing: 6) {
                 ForEach([0, 1, 2, 4, 8], id: \.self) { h in
                     Button(h == 0 ? "∞" : "\(h) ч") { feature.hours = h }
                         .buttonStyle(ChipStyle(selected: feature.hours == h, wide: true))
@@ -146,11 +147,11 @@ struct AwakeView: View {
     private var toggle: some View {
         if feature.isOn {
             Button("Выключить", action: feature.toggle)
-                .buttonStyle(QuietButtonStyle(height: 32, wide: false))
+                .buttonStyle(QuietButtonStyle(height: 24, wide: false))
                 .disabled(feature.busy)
         } else {
             Button("Не спать", action: feature.toggle)
-                .buttonStyle(PrimaryButtonStyle(height: 32, wide: false))
+                .buttonStyle(PrimaryButtonStyle(height: 24, wide: false))
                 .disabled(feature.busy)
         }
     }

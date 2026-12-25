@@ -63,23 +63,23 @@ struct TypeClipView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let left = secondsLeft(at: context.date)
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(left.map { $0 > 0 ? "Поставь курсор в нужное поле" : "Печатаю…" } ?? "Буфер обмена как нажатия клавиш")
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(left == nil ? Theme.muted : Theme.text)
                 Text(feature.error ?? "Для полей, где не работает вставка.")
                     .caption()
                     .textSelection(.enabled)
                     .lineLimit(3)
                 if let left, left > 0 {
-                    Text("\(left)").bigDigits(76)
+                    Text("\(left)").bigDigits(44)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     TickScale(value: Double(left) / Double(TypeClipFeature.delay))
                 }
                 if feature.startedAt == nil {
                     Button("Печатать через \(TypeClipFeature.delay) с", action: feature.run)
                         .buttonStyle(PrimaryButtonStyle())
-                        .padding(.top, 8)
+                        .padding(.top, 4)
                 } else {
                     Button("Отмена", action: feature.cancel)
                         .buttonStyle(QuietButtonStyle())

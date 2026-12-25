@@ -12,10 +12,10 @@ struct GateView: View {
 
     var body: some View {
         if let chat = feature.chat {
-            VStack(spacing: 16) {
+            VStack(spacing: 8) {
                 PanelBar(title: "\(chat.name) · Gatekeeper", closeLabel: "Закрыть разговор", close: feature.dismissChat)
                 HStack(alignment: .bottom, spacing: 24) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 8) {
                         messages(chat)
                         footer(chat)
                     }
@@ -34,7 +34,7 @@ struct GateView: View {
     private func messages(_ chat: GateChat) -> some View {
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(chat.messages.indices, id: \.self) { i in
                         message(chat.messages[i].content, user: chat.messages[i].role == "user").id(i)
                     }
@@ -54,10 +54,10 @@ struct GateView: View {
     @ViewBuilder
     private func message(_ text: String, user: Bool) -> some View {
         if user {
-            Text(text).font(.system(size: 17)).fixedSize(horizontal: false, vertical: true).userBubble()
+            Text(text).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true).userBubble()
         } else {
             Text(text)
-                .font(.system(size: 22, weight: .medium))
+                .font(.system(size: 19, weight: .medium))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 300, alignment: .leading)
         }
@@ -74,19 +74,22 @@ struct GateView: View {
             let wait = feature.cooldownUntil?.timeIntervalSince(feature.tickNow) ?? 0
             VStack(alignment: .leading, spacing: 8) {
                 Text("Сервер не отвечает").caption()
-                Button("Повторить", action: feature.retrySend)
-                    .buttonStyle(PrimaryButtonStyle())
-                HoldButton(
-                    title: wait > 0.5
-                        ? "Удержание через \(countdown(wait))"
-                        : "Удерживай \(Int(feature.settings.overrideHoldSec)) с · открыть на \(Int(feature.settings.overridePassSec)) с",
-                    holdSeconds: feature.settings.overrideHoldSec,
-                    enabled: feature.canOverride(now: feature.tickNow)
-                ) {
-                    _ = feature.grantFallbackPass(now: Date())
+                // В одну строку: в столбик разговору не остаётся места.
+                HStack(spacing: 8) {
+                    Button("Повторить", action: feature.retrySend)
+                        .buttonStyle(PrimaryButtonStyle(height: 36, wide: false))
+                    HoldButton(
+                        title: wait > 0.5
+                            ? "Удержание через \(countdown(wait))"
+                            : "Удерживай \(Int(feature.settings.overrideHoldSec)) с · открыть на \(Int(feature.settings.overridePassSec)) с",
+                        holdSeconds: feature.settings.overrideHoldSec,
+                        enabled: feature.canOverride(now: feature.tickNow)
+                    ) {
+                        _ = feature.grantFallbackPass(now: Date())
+                    }
                 }
             }
-            .card()
+            .card(padding: 12)
         }
     }
 
@@ -96,25 +99,25 @@ struct GateView: View {
         if chat.state == .passed || chat.state == .held {
             let passed = chat.state == .passed
             let until = (passed ? feature.passes : feature.holds)[chat.target]
-            // Телефон: радиус 160 при ширине 342, здесь та же пропорция на 280.
-            let arch = UnevenRoundedRectangle(topLeadingRadius: 132, bottomLeadingRadius: 22,
-                                              bottomTrailingRadius: 22, topTrailingRadius: 132)
+            // Телефон: радиус 160 при ширине 342, здесь та же пропорция на 240.
+            let arch = UnevenRoundedRectangle(topLeadingRadius: 112, bottomLeadingRadius: 22,
+                                              bottomTrailingRadius: 22, topTrailingRadius: 112)
             VStack(spacing: 4) {
                 Text(countdown(until?.timeIntervalSince(feature.tickNow) ?? 0))
-                    .bigDigits(76)
+                    .bigDigits(52)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 Text("\(passed ? "Pass · открыт" : "Hold · закрыт")\(until.map { " до \($0.formatted(date: .omitted, time: .shortened))" } ?? "")")
-                    .font(.system(size: 15)).foregroundStyle(Theme.muted)
-                    .padding(.bottom, 20)
+                    .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    .padding(.bottom, 8)
                 if passed {
                     Button("Готово", action: feature.dismissChat).buttonStyle(PrimaryButtonStyle())
                 } else {
                     Button("Закрыть", action: feature.dismissChat).buttonStyle(QuietButtonStyle())
                 }
             }
-            .padding(.top, 48)
-            .padding([.horizontal, .bottom], 16)
-            .frame(width: 280)
+            .padding(.top, 28)
+            .padding([.horizontal, .bottom], 12)
+            .frame(width: 240)
             .background(LinearGradient(stops: [.init(color: Theme.doorTop, location: 0), .init(color: Theme.surface, location: 0.75)],
                                        startPoint: .top, endPoint: .bottom), in: arch)
             .overlay { arch.strokeBorder(Theme.press) }
@@ -148,7 +151,7 @@ struct GateView: View {
                     .buttonStyle(PressStyle())
                 }
             }
-            .font(.system(size: 17))
+            .font(.system(size: 15))
             Button(action: feature.send) { Image(systemName: "arrow.up") }
                 .buttonStyle(RoundButtonStyle())
                 .disabled(sending || feature.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -171,7 +174,7 @@ struct PanelBar: View {
             Spacer()
             Text(title).caption().lineLimit(1)
             Spacer()
-            Color.clear.frame(width: 40, height: 40)
+            Color.clear.frame(width: 32, height: 32)
         }
     }
 }

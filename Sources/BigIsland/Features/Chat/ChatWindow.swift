@@ -415,7 +415,7 @@ struct ChatView: View {
                 Image(systemName: "list.bullet")
             }
             .menuStyle(.button)
-            .buttonStyle(RoundButtonStyle())
+            .buttonStyle(RoundButtonStyle(size: 40))
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Чаты")
@@ -425,7 +425,7 @@ struct ChatView: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
             Button(action: chat.newChat) { Image(systemName: "square.and.pencil") }
-                .buttonStyle(RoundButtonStyle())
+                .buttonStyle(RoundButtonStyle(size: 40))
                 .help("Новый чат")
                 .accessibilityLabel("Новый чат")
         }
@@ -469,7 +469,7 @@ struct ChatView: View {
             Button(action: chat.isLoading ? chat.cancel : chat.send) {
                 Image(systemName: chat.isLoading ? "stop.fill" : "arrow.up")
             }
-            .buttonStyle(RoundButtonStyle())
+            .buttonStyle(RoundButtonStyle(size: 40))
             .disabled(!chat.isLoading && chat.attached.isEmpty && chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel(chat.isLoading ? "Остановить" : "Отправить")
         }

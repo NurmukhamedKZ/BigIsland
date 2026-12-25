@@ -255,38 +255,40 @@ struct LayoutView: View {
     var body: some View {
         // Без доступа статус длинный: обе кнопки уезжают в нижнюю строку, где чипов всё равно нет.
         let needsAccess = feature.enabled && !feature.hasAccess
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(status)
-                    .font(.system(size: 15))
+                    .font(.system(size: 13))
                     .foregroundStyle(feature.enabled && feature.hasAccess ? Theme.text : Theme.muted)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 if !needsAccess { toggle }
             }
-            .frame(minHeight: 32)
+            .frame(minHeight: 24)
             // Две строки всегда: высота карточки не прыгает после первой замены.
             Text("Двойной ⌥ переводит последнее слово.\n"
                  + (feature.lastFix.map { "Последняя замена: \($0)" } ?? "Набрал «ghbdtn», станет «привет»."))
-                .caption()
+                .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 .lineLimit(2)
             HStack(spacing: 8) {
                 if needsAccess {
                     Button("Дать доступ", action: feature.openAccessSettings)
-                        .buttonStyle(PrimaryButtonStyle(height: 32, wide: false))
+                        .buttonStyle(PrimaryButtonStyle(height: 24, wide: false))
                     toggle
                 }
                 if feature.hasAccess && !feature.frontApp.isEmpty { codeModeChip }
-                Spacer(minLength: 0)
                 if feature.hasAccess && !feature.exceptions.isEmpty {
+                    Spacer(minLength: 0)
                     // Стирает без подтверждения — поэтому с полной подписью, не значком.
                     Button(action: feature.clearExceptions) {
-                        Text("Сбросить исключения (\(feature.exceptions.count))").caption().fixedSize()
+                        Text("Сбросить исключения (\(feature.exceptions.count))")
+                            .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                            .fixedSize()
                     }
                     .buttonStyle(PressStyle())
                 }
             }
-            .frame(minHeight: 32)
+            .frame(minHeight: 24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -295,10 +297,10 @@ struct LayoutView: View {
     private var toggle: some View {
         if feature.enabled {
             Button("Выключить", action: feature.toggle)
-                .buttonStyle(QuietButtonStyle(height: 32, wide: false))
+                .buttonStyle(QuietButtonStyle(height: 24, wide: false))
         } else {
             Button("Включить", action: feature.toggle)
-                .buttonStyle(PrimaryButtonStyle(height: 32, wide: false))
+                .buttonStyle(PrimaryButtonStyle(height: 24, wide: false))
         }
     }
 

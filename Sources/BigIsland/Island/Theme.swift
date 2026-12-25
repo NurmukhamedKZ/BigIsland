@@ -63,16 +63,16 @@ private struct Pressable<Content: View>: View {
     }
 }
 
-/// Главная кнопка: белая капсула 54. `height` меньше и `wide: false` — для кнопки в строке.
+/// Главная кнопка: белая капсула 40 (на телефоне 54 — остров ниже). `wide: false` — для кнопки в строке.
 struct PrimaryButtonStyle: ButtonStyle {
-    var height: CGFloat = 54
+    var height: CGFloat = 40
     var wide = true
 
     func makeBody(configuration: Configuration) -> some View {
         // Белую подсветить нечем: при наведении она чуть темнеет.
         Pressable(pressed: configuration.isPressed, pressedOpacity: 0.8, hover: -0.06) {
             configuration.label
-                .font(.system(size: height >= 48 ? 17 : 15, weight: .semibold))
+                .font(.system(size: height >= 36 ? 15 : 13, weight: .semibold))
                 .lineLimit(1)
                 .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 16)
@@ -85,13 +85,13 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 /// Вторая кнопка: только серый текст.
 struct QuietButtonStyle: ButtonStyle {
-    var height: CGFloat = 54
+    var height: CGFloat = 40
     var wide = true
 
     func makeBody(configuration: Configuration) -> some View {
         Pressable(pressed: configuration.isPressed) {
             configuration.label
-                .font(.system(size: height >= 48 ? 17 : 15, weight: .medium))
+                .font(.system(size: height >= 36 ? 15 : 13, weight: .medium))
                 .lineLimit(1)
                 .foregroundStyle(Theme.muted)
                 .padding(.horizontal, wide ? 16 : 8)
@@ -103,7 +103,7 @@ struct QuietButtonStyle: ButtonStyle {
 
 /// Круглая кнопка: значок в кружке с заливкой и границей.
 struct RoundButtonStyle: ButtonStyle {
-    var size: CGFloat = 40
+    var size: CGFloat = 32
 
     func makeBody(configuration: Configuration) -> some View {
         Pressable(pressed: configuration.isPressed) {
@@ -118,7 +118,7 @@ struct RoundButtonStyle: ButtonStyle {
 }
 
 /// Капсула-выбор (тон, часы, вид жеста): выбранная обведена белым, как тон на телефоне.
-/// `large` — телефонный размер 44/17; мелкая — где три ряда не влезают по высоте.
+/// `large` — для тона Gatekeeper (на телефоне 44/17); обычная — для плотных рядов.
 struct ChipStyle: ButtonStyle {
     var selected = false
     var wide = false
@@ -127,11 +127,12 @@ struct ChipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Pressable(pressed: configuration.isPressed) {
             configuration.label
-                .font(.system(size: large ? 17 : 13))
+                .font(.system(size: large ? 15 : 12))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .foregroundStyle(Theme.text)
                 .padding(.horizontal, 12)
-                .frame(maxWidth: wide ? .infinity : nil, minHeight: large ? 44 : 30)
+                .frame(maxWidth: wide ? .infinity : nil, minHeight: large ? 32 : 24)
                 .overlay(Capsule().strokeBorder(selected ? Theme.text : Theme.line))
                 .contentShape(Capsule())
         }
@@ -161,7 +162,7 @@ struct TickScale: View {
                 if tick > 0 { Spacer(minLength: 0) }
                 Capsule()
                     .fill(tick < filled ? Theme.accent : Theme.line)
-                    .frame(width: 2, height: tick % 5 == 0 ? 22 : 14)
+                    .frame(width: 2, height: tick % 5 == 0 ? 16 : 10)
             }
         }
         // Число рядом говорит то же самое.
@@ -172,7 +173,7 @@ struct TickScale: View {
 extension Text {
     /// Крупные тонкие цифры SF Mono.
     func bigDigits(_ size: CGFloat) -> Text {
-        font(.system(size: size, weight: .light, design: .monospaced)).tracking(-4)
+        font(.system(size: size, weight: .light, design: .monospaced)).tracking(size >= 76 ? -4 : -2)
     }
 }
 
@@ -194,8 +195,8 @@ extension View {
             .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 
-    /// Поле ввода: капсула, 40 в разговоре и 44 в настройках, как на телефоне.
-    func inputCapsule(height: CGFloat = 40) -> some View {
+    /// Поле ввода: капсула, 36 в разговоре и 32 в настройках.
+    func inputCapsule(height: CGFloat = 36) -> some View {
         padding(.horizontal, 16).frame(minHeight: height).surface(Capsule())
     }
 
@@ -208,7 +209,7 @@ extension View {
 
     /// Капсула, в которой лежат сегменты.
     func segmented() -> some View {
-        padding(4).surface(Capsule())
+        padding(3).surface(Capsule())
     }
 
     /// Реплика человека: тёмный пузырь с границей справа, правый нижний угол острее.

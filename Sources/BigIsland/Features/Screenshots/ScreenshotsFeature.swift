@@ -157,14 +157,13 @@ struct ScreenshotsView: View {
         VStack(alignment: .leading, spacing: 12) {
             if feature.shots.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Пока пусто").font(.system(size: 17))
+                    Text("Пока пусто").font(.system(size: 15))
                     Text("Сделай скриншот, и он появится здесь.").caption()
                 }
                 .card()
             } else {
-                Text("Скриншоты").caption()
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHGrid(rows: [GridItem(.fixed(150), spacing: 12), GridItem(.fixed(150))], spacing: 12) {
+                    LazyHGrid(rows: [GridItem(.fixed(130), spacing: 8), GridItem(.fixed(130))], spacing: 8) {
                         ForEach(feature.shots) { shot in
                             ShotCell(shot: shot) { feature.remove(shot) }
                         }
@@ -173,7 +172,7 @@ struct ScreenshotsView: View {
                     .padding(.horizontal, 4).padding(.vertical, 4)
                 }
                 .padding(.horizontal, -4)
-                .frame(height: 320)
+                .frame(height: 276)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -190,7 +189,7 @@ private struct ShotCell: View {
         Image(nsImage: shot.thumbnail)
             .resizable()
             .aspectRatio(contentMode: .fill)
-            .frame(width: 200, height: 150)
+            .frame(width: 180, height: 130)
             .background(Theme.surface)
             .clipShape(shape)
             .overlay(shape.strokeBorder(hovered ? Theme.accent : Theme.line, lineWidth: hovered ? 2 : 1))
