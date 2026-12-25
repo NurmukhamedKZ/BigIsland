@@ -478,8 +478,20 @@ final class FocusFeature: ObservableObject, IslandFeature {
     /// Классификация приложения (Firefox решает отдельный опрос вкладки).
     func classify(bundleID: String) -> Kind {
         if settings.distractors.contains(bundleID) { return .distractor(bundleID) }
-        if bundleID == Self.firefoxBundle { return .unknown }
+        // Firefox уточняет опрос вкладки; экран блокировки — не работа.
+        if bundleID == Self.firefoxBundle || bundleID == "com.apple.loginwindow" { return .unknown }
         return .work
+    }
+
+    /// Что сейчас в Firefox; url == nil — вкладку не опознать. Сайт из списка важнее самого Firefox в списке.
+    func firefoxKind(url: String?) -> Kind {
+        let other: Kind = settings.distractors.contains(Self.firefoxBundle)
+            ? .distractor(Self.firefoxBundle) : (url == nil ? .unknown : .work)
+        guard let url else { return other }
+        let domains = settings.distractors.filter { $0.hasPrefix(Self.sitePrefix) }
+            .map { String($0.dropFirst(Self.sitePrefix.count)) }
+        return Self.blockedSite(forURL: url, domains: domains)
+            .map { .distractor(Self.sitePrefix + $0) } ?? other
     }
 
     /// Серия дней с глубокой работой ≥ цели. Сегодня ещё не ломает серию до полуночи.
@@ -728,7 +740,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
     /// (иначе переключение снимало бы Hold); в отдыхе соцсети и так свободны.
     func receive(_ data: Data?, status: Int?, for sent: GateChat, now: Date) {
         guard phase != .rest else { return }
-        let shown = chat?.target == sent.target
+        // По id, а не по приложению: ответ на прошлый разговор не должен лечь в новый про то же самое.
+        let shown = chat?.id == sent.id
         let verdict = Gatekeeper.verdict(data, status: status)
         let until = now.addingTimeInterval(TimeInterval((verdict?.minutes ?? 0) * 60))
         var state = GateChat.State.talking
@@ -850,8 +863,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
     private func appChanged() {
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         frontBundle = bundle
-        // Firefox целиком в списке — тогда он обычное отвлекающее приложение, вкладки не смотрим.
-        if bundle == Self.firefoxBundle, !settings.distractors.contains(bundle) {
+        if bundle == Self.firefoxBundle {
             startFirefoxPolling() // род задаёт опрос вкладки
         } else {
             firefoxTimer?.invalidate()
@@ -872,22 +884,17 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     private func pollFirefox() {
         guard frontBundle == Self.firefoxBundle else { return }
-        guard let url = Self.firefoxTabURL() else {
+        let url = Self.firefoxTabURL()
+        if url == nil {
             // Вкладку опознать не удалось (нет доступа, адресная строка в фокусе, дерево ещё не построено).
             if unknownSince == nil { unknownSince = Date() }
             firefoxWarning = !AXIsProcessTrusted()
                 || (unknownSince.map { Date().timeIntervalSince($0) > 3 } ?? false)
-            if kind != .unknown {
-                apply(setKind(.unknown, now: Date()))
-            }
-            return
+        } else {
+            unknownSince = nil
+            firefoxWarning = false
         }
-        unknownSince = nil
-        firefoxWarning = false
-        let domains = settings.distractors.filter { $0.hasPrefix(Self.sitePrefix) }
-            .map { String($0.dropFirst(Self.sitePrefix.count)) }
-        let seen = Self.blockedSite(forURL: url, domains: domains)
-            .map { Kind.distractor(Self.sitePrefix + $0) } ?? .work
+        let seen = firefoxKind(url: url)
         if kind != seen { apply(setKind(seen, now: Date())) }
     }
 
@@ -1614,6 +1621,19 @@ func focusListSelfTest() {
         f.removeDistractor("site:reddit.com", now: t)
         f.addDistractor("site:reddit.com")
         precondition(f.settings.removals.isEmpty && f.settings.distractors.filter { $0 == "site:reddit.com" }.count == 1)
+    }
+
+    // Firefox целиком в списке не отменяет сайты: Pass на Firefox не открывает заблокированный сайт.
+    do {
+        let f = make(selftestDefaults())
+        precondition(f.firefoxKind(url: "youtube.com/watch") == .distractor("site:youtube.com"))
+        precondition(f.firefoxKind(url: "example.com") == .work && f.firefoxKind(url: nil) == .unknown)
+        f.addDistractor(FocusFeature.firefoxBundle)
+        precondition(f.firefoxKind(url: "youtube.com/watch") == .distractor("site:youtube.com"))
+        precondition(f.firefoxKind(url: "example.com") == .distractor(FocusFeature.firefoxBundle))
+        precondition(f.firefoxKind(url: nil) == .distractor(FocusFeature.firefoxBundle))
+        // Экран блокировки — не работа: старт учёбы он не предлагает.
+        precondition(f.classify(bundleID: "com.apple.loginwindow") == .unknown)
     }
 
     // Настройки Gatekeeper уходят со следующей репликой; строже — сразу, мягче — через час.

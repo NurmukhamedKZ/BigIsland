@@ -334,6 +334,19 @@ func gateFlowSelfTest() {
         precondition(f.today.checkIns.map(\.decision) == ["hold"])
     }
 
+    // A → B → A, пока ответ про A в пути: он действует, но в новый разговор об A не ложится.
+    do {
+        let f = make()
+        let t = t0
+        f.ask(about: tg, now: t)
+        _ = f.submit("по делу", now: t)
+        let sent = f.chat!
+        f.ask(about: wa, now: t)
+        f.ask(about: tg, now: t)
+        f.receive(Data(#"{"reply":"Нет","decision":"hold","minutes":5}"#.utf8), status: 200, for: sent, now: t)
+        precondition(f.isHeld(tg, now: t) && f.chat?.messages.count == 1 && f.chat?.state == .talking)
+    }
+
     // Сервер молчал: при следующем заходе вопрос задаётся заново, удержания без попытки нет.
     do {
         let f = make()
