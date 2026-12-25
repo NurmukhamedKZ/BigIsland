@@ -13,7 +13,7 @@ import SwiftUI
 /// в фазе study и не в отвлекающем приложении. Банка перерыва больше нет:
 /// вход в отвлекающее приложение вне отдыха даёт grace 30 с, потом приложение
 /// прячется / вкладка Firefox закрывается, а во вкладке ждёт вопрос, зачем оно было нужно (Gatekeeper).
-/// Остров из-за этого не раскрывается: сам он открывается только напомнить про старт учёбы.
+/// Остров после блокировки раскрывается с этим вопросом на 3 с (если навели мышь — пока не уведут).
 /// Pass открывает только это приложение или сайт на выданные минуты, Hold закрывает его на 5 минут.
 /// Удержание (5 с — проход 60 с, следующий не раньше чем через 60 с после конца предыдущего)
 /// есть только когда сервер не отвечает.
@@ -27,6 +27,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
     /// Цель-сайт: "site:youtube.com"; приложение — его bundle id.
     nonisolated static let sitePrefix = "site:"
     static let restTarget: TimeInterval = 10 * 60
+    /// Столько остров держит разговор после блокировки, если на него не навели мышь.
+    static let gateShowTime: TimeInterval = 3
     /// Столько проходит между «Убрать» (или понижением строгости) и тем, как это подействует.
     static let looseningDelay: TimeInterval = 60 * 60
 
@@ -49,7 +51,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
         case expirySound
         /// Показать панель «Начало обучения» с временным пином острова.
         case showStartPanel(autoCollapse: TimeInterval)
-        /// Вопрос Gatekeeper ждёт: следующее наведение покажет Фокус, остров не раскрывается.
+        /// Первая блокировка визита: раскрыть остров с разговором ненадолго, клавиатуру не забирать.
+        case showGate
+        /// Повтор той же блокировки: остров не раскрывать, только оставить Фокус выбранным.
         case gateWaiting
     }
 
@@ -803,7 +807,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
             days[Self.dayKey(now), default: DayStats()].blocked += 1
         }
         openChat(id, newVisit: count, now: now)
-        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), .gateWaiting]
+        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), count ? .showGate : .gateWaiting]
     }
 
     private func setSuspended(_ value: Bool) {
@@ -911,6 +915,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
                 if settings.soundEnabled { NSSound(named: "Hero")?.play() }
             case .showStartPanel(let autoCollapse):
                 showIsland?(id, autoCollapse, Self.mousePoint())
+            case .showGate:
+                selectInIsland?(id) // на остальных экранах наведение тоже откроет разговор
+                showIsland?(id, Self.gateShowTime, Self.mousePoint())
             case .gateWaiting:
                 selectInIsland?(id)
             }

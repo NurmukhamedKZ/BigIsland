@@ -91,6 +91,8 @@ final class IslandController {
         guard model.features.contains(where: { $0.id == featureID }) else { return }
         withAnimation(IslandView.spring) { model.selectedFeatureID = featureID }
         if !model.isExpanded { expand() }
+        // Короткое напоминание о старте не урезает уже идущий показ разговора.
+        if let autoCollapseAfter, let pinDeadline, pinDeadline > Date().addingTimeInterval(autoCollapseAfter) { return }
         schedulePin(autoCollapseAfter)
     }
 

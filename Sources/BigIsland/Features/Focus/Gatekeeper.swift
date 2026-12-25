@@ -205,8 +205,10 @@ func gateFlowSelfTest() {
         let f = make()
         var t = t0
         let events = blocked(f, &t, tg)
-        // Остров не раскрывается: только спрятать и приготовить вкладку к наведению.
-        precondition(events == [.hideDesktop(tg), .gateWaiting], "\(events)")
+        // Спрятать и один раз показать разговор; повторы той же блокировки остров не держат.
+        precondition(events == [.hideDesktop(tg), .showGate], "\(events)")
+        let repeated = advance(f, &t, 3)
+        precondition(repeated.contains(.hideDesktop(tg)) && !repeated.contains(.showGate), "\(repeated)")
         precondition(f.chatShown && f.chat?.target == tg && f.chat?.name == "Telegram" && f.chat?.state == .talking)
         _ = f.setKind(.work, now: t)
         answer(f, "pass", 10, t)
@@ -247,7 +249,7 @@ func gateFlowSelfTest() {
         _ = advance(f, &t, 5)
         _ = f.setKind(.distractor(tg), now: t)
         let events = advance(f, &t, 30)
-        precondition(events.contains(.hideDesktop(tg)), "\(events)")
+        precondition(events.contains(.hideDesktop(tg)) && events.contains(.showGate), "\(events)")
         precondition(f.chatShown && f.chat?.target == tg && f.chat?.state == .talking && f.chat?.messages.count == 1,
                      "разговор про Telegram: \(String(describing: f.chat))")
     }
@@ -429,7 +431,7 @@ func gateFlowSelfTest() {
         precondition(f.chat == nil && f.passes.isEmpty)
         _ = f.setKind(.distractor(tg), now: t)
         let rest = advance(f, &t, 120)
-        precondition(!rest.contains(.gateWaiting) && !rest.contains(.hideDesktop(tg)) && f.chat == nil, "\(rest)")
+        precondition(!rest.contains(.showGate) && !rest.contains(.gateWaiting) && !rest.contains(.hideDesktop(tg)) && f.chat == nil, "\(rest)")
     }
 
     // Сайты: вкладка закрывается, Pass на YouTube не открывает LinkedIn.
