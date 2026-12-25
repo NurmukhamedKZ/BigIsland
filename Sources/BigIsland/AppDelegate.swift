@@ -62,11 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         islands = NSScreen.screens.map { IslandController(screen: $0, features: features) }
         // Фичам острова не видны при start(): даём Фокусу способ программно раскрывать остров.
         guard let focus = features.compactMap({ $0 as? FocusFeature }).first else { return }
-        focus.showIsland = { [weak self] featureID, autoCollapse, point, forceExpand, forceCollapse in
-            MainActor.assumeIsolated { self?.showIsland(featureID: featureID, autoCollapse: autoCollapse, point: point, forceExpand: forceExpand, forceCollapse: forceCollapse) }
+        focus.showIsland = { [weak self] featureID, autoCollapse, point in
+            MainActor.assumeIsolated { self?.island(at: point)?.show(featureID: featureID, autoCollapseAfter: autoCollapse) }
         }
-        focus.showIslandIfCollapsed = { [weak self] featureID, autoCollapse, point in
-            MainActor.assumeIsolated { self?.showIsland(featureID: featureID, autoCollapse: autoCollapse, point: point, forceExpand: false, forceCollapse: false) }
+        focus.selectInIsland = { [weak self] featureID in
+            MainActor.assumeIsolated { self?.islands.forEach { $0.select(featureID: featureID) } }
         }
     }
 
@@ -75,14 +75,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let point, let island = islands.first(where: { $0.screen.frame.contains(point) }) { return island }
         let mouse = NSEvent.mouseLocation
         return islands.first(where: { $0.screen.frame.contains(mouse) }) ?? islands.first
-    }
-
-    private func showIsland(featureID: String, autoCollapse: TimeInterval?, point: CGPoint?, forceExpand: Bool, forceCollapse: Bool) {
-        guard let island = island(at: point) else { return }
-        if forceExpand {
-            island.show(featureID: featureID, autoCollapseAfter: autoCollapse, forceCollapse: forceCollapse)
-        } else {
-            island.showIfCollapsed(featureID: featureID, autoCollapseAfter: autoCollapse)
-        }
     }
 }

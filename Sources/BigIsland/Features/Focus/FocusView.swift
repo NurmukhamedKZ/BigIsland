@@ -11,7 +11,10 @@ struct FocusView: View {
                 StartBanner(feature: feature)
             }
             Group {
-                if showSettings {
+                if feature.chatShown, feature.chat != nil {
+                    GateView(feature: feature)
+                        .card()
+                } else if showSettings {
                     SettingsScreen(feature: feature) { showSettings = false }
                         .card()
                 } else {
@@ -81,11 +84,8 @@ private struct TodayPanel: View {
     var body: some View {
         let now = feature.tickNow
         let today = feature.today
-        let overrideLeft = feature.overrideUntil.map { max(0, $0.timeIntervalSince(now)) } ?? 0
-        let cooldownLeft = feature.cooldownUntil.map { max(0, $0.timeIntervalSince(now)) } ?? 0
-        let canOverride = feature.canOverride(now: now)
         let target = feature.settings.deepTargetSec
-        let st = status(overrideLeft: overrideLeft)
+        let st = status(now: now)
 
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -147,15 +147,6 @@ private struct TodayPanel: View {
 
             Spacer(minLength: 0)
 
-            HoldButton(
-                title: overrideTitle(canOverride: canOverride, overrideLeft: overrideLeft, cooldownLeft: cooldownLeft),
-                icon: "hand.tap",
-                holdSeconds: feature.settings.overrideHoldSec,
-                enabled: canOverride
-            ) {
-                feature.grantOverrideFromUI()
-            }
-
             if !feature.pendingStart {
                 Text("блоков \(today.blocked) · пауз \(today.overrides)")
                     .font(.system(size: 11)).tracking(-0.12)
@@ -167,8 +158,10 @@ private struct TodayPanel: View {
     }
 
     /// Почему часы идут или стоят: одна строка, без догадок.
-    private func status(overrideLeft: TimeInterval) -> (text: String, color: Color) {
-        if overrideLeft > 0 { return ("Пауза идёт", Theme.muted) }
+    private func status(now: Date) -> (text: String, color: Color) {
+        if let pass = feature.passes.filter({ $0.value > now }).max(by: { $0.value < $1.value }) {
+            return ("Открыт \(FocusFeature.targetName(pass.key)) · \(countdown(pass.value.timeIntervalSince(now)))", Theme.muted)
+        }
         if feature.pendingStart { return ("Ждёт старта", Theme.accent) }
         if feature.phase == .rest { return ("Отдых · глубокая не считается", Theme.muted) }
         switch feature.kind {
@@ -184,12 +177,6 @@ private struct TodayPanel: View {
                 return ("Идёт глубокая работа", Theme.accent)
             }
         }
-    }
-
-    private func overrideTitle(canOverride: Bool, overrideLeft: TimeInterval, cooldownLeft: TimeInterval) -> String {
-        if overrideLeft > 0 { return "Пауза идёт · \(countdown(overrideLeft))" }
-        if cooldownLeft > 0.5 { return "Следующая пауза через \(countdown(cooldownLeft))" }
-        return "Удерживай \(Int(feature.settings.overrideHoldSec)) с — пауза \(Int(feature.settings.overridePassSec)) с"
     }
 }
 
@@ -691,7 +678,7 @@ private func clock(_ seconds: TimeInterval) -> String {
         : String(format: "%d:%02d", s / 60, s % 60)
 }
 
-private func countdown(_ seconds: TimeInterval) -> String { clock(seconds) }
+func countdown(_ seconds: TimeInterval) -> String { clock(seconds) }
 
 /// «5 ч» для круглых часов, иначе «2ч 15м»
 private func hours(_ seconds: TimeInterval) -> String {

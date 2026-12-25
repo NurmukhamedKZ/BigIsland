@@ -5,8 +5,6 @@ import SwiftUI
 final class IslandModel: ObservableObject {
     @Published var isExpanded = false
     @Published var selectedFeatureID: String?
-    /// Растёт, когда фича хочет вспышку бейджа в шапке (уже раскрыта другая вкладка).
-    @Published var flashToken = 0
 
     let features: [any IslandFeature]
     let notch: CGSize
@@ -48,8 +46,6 @@ final class IslandController {
     private var pinTimer: Timer?
     /// Пока остров «приколот» программным показом, обычный авто-коллапс по мыши не срабатывает.
     private var pinDeadline: Date?
-    /// true для мимолётных вспышек: по истечении сворачиваем даже под курсором.
-    private var pinForced = false
 
     private static let shadowPadding: CGFloat = 30
 
@@ -91,27 +87,21 @@ final class IslandController {
 
     /// Раскрыть остров на фиче; с `autoCollapseAfter` — держать открытым это время (пин),
     /// по истечении — вернуть обычное поведение (если курсор над островом, он остаётся).
-    /// `forceCollapse` — сворачивать по истечении даже под курсором (мимолётные вспышки).
-    func show(featureID: String, autoCollapseAfter: TimeInterval? = nil, forceCollapse: Bool = false) {
+    func show(featureID: String, autoCollapseAfter: TimeInterval? = nil) {
         guard model.features.contains(where: { $0.id == featureID }) else { return }
         withAnimation(IslandView.spring) { model.selectedFeatureID = featureID }
         if !model.isExpanded { expand() }
-        schedulePin(autoCollapseAfter, forceCollapse: forceCollapse)
+        schedulePin(autoCollapseAfter)
     }
 
-    /// Как `show`, но только если остров сейчас свёрнут; иначе — вспышка бейджа этой фичи в шапке.
-    func showIfCollapsed(featureID: String, autoCollapseAfter: TimeInterval? = nil) {
-        if model.isExpanded {
-            if model.selectedFeatureID != featureID { model.flashToken += 1 }
-        } else {
-            show(featureID: featureID, autoCollapseAfter: autoCollapseAfter)
-        }
+    /// Следующее наведение покажет эту вкладку; сам остров не раскрывается.
+    func select(featureID: String) {
+        if !model.isExpanded { model.selectedFeatureID = featureID }
     }
 
-    private func schedulePin(_ seconds: TimeInterval?, forceCollapse: Bool = false) {
+    private func schedulePin(_ seconds: TimeInterval?) {
         pinTimer?.invalidate()
         pinTimer = nil
-        pinForced = forceCollapse
         guard let seconds else { pinDeadline = nil; return }
         pinDeadline = Date().addingTimeInterval(seconds)
         let timer = Timer(fire: pinDeadline!, interval: 0, repeats: false) { _ in
@@ -124,10 +114,8 @@ final class IslandController {
     private func pinExpired() {
         pinDeadline = nil
         pinTimer = nil
-        let forced = pinForced
-        pinForced = false
         guard model.isExpanded, NSEvent.pressedMouseButtons == 0 else { return }
-        if forced || !expandedRect.contains(NSEvent.mouseLocation) {
+        if !expandedRect.contains(NSEvent.mouseLocation) {
             collapse()
         }
         // Иначе курсор над островом: пин снят, дальше работает обычное наведение.
@@ -166,7 +154,6 @@ final class IslandController {
         if let deadline = pinDeadline {
             if Date() < deadline { return }
             pinDeadline = nil
-            pinForced = false
             pinTimer?.invalidate()
             pinTimer = nil
         }
@@ -181,7 +168,6 @@ final class IslandController {
         pinTimer?.invalidate()
         pinTimer = nil
         pinDeadline = nil
-        pinForced = false
         panel.ignoresMouseEvents = true
         model.isExpanded = false
         // Клавиатура возвращается приложению, в котором работали до клика по острову.

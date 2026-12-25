@@ -9,8 +9,11 @@ import SwiftUI
 /// Глубокая работа начисляется только при свежем HID-вводе (≤120 с, включая мышь)
 /// в фазе study и не в отвлекающем приложении. Банка перерыва больше нет:
 /// вход в отвлекающее приложение вне отдыха даёт grace 30 с, потом приложение
-/// прячется / вкладка Firefox закрывается. Override: удержание 5 с — проход 60 с,
-/// следующий проход не раньше чем через 60 с после конца предыдущего.
+/// прячется / вкладка Firefox закрывается, а во вкладке ждёт вопрос, зачем оно было нужно (Gatekeeper).
+/// Остров из-за этого не раскрывается: сам он открывается только напомнить про старт учёбы.
+/// Pass открывает только это приложение или сайт на выданные минуты, Hold закрывает его на 5 минут.
+/// Удержание (5 с — проход 60 с, следующий не раньше чем через 60 с после конца предыдущего)
+/// есть только когда сервер не отвечает.
 /// Логика вынесена в методы с явными `now`/kind и возвращаемыми событиями: тесты гоняют её фейковыми часами.
 @MainActor
 final class FocusFeature: ObservableObject, IslandFeature {
@@ -18,6 +21,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
     let title = "Фокус"
     let icon = "shield.fill"
 
+    /// Цель-сайт: "site:youtube"; приложение — его bundle id.
+    nonisolated static let sitePrefix = "site:"
     static let studyTarget: TimeInterval = 50 * 60
     static let shortRest: TimeInterval = 10 * 60
     static let longRest: TimeInterval = 30 * 60
@@ -29,7 +34,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     enum Kind: Equatable {
         case work
-        /// distractor("ru.keepcoder.Telegram") или distractor("firefox")
+        /// distractor("ru.keepcoder.Telegram") или distractor("site:youtube") — вкладка Firefox
         case distractor(String)
         case neutral
         /// Firefox на экране, но вкладку пока не удалось опознать (нет AX, адресная строка в фокусе).
@@ -42,8 +47,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
         case expirySound
         /// Показать панель «Начало обучения» с временным пином острова.
         case showStartPanel(autoCollapse: TimeInterval)
-        /// Открыть только если остров свёрнут, иначе — вспышка бейджа (блокировка).
-        case expandIfCollapsed(autoCollapse: TimeInterval)
+        /// Вопрос Gatekeeper ждёт: следующее наведение покажет Фокус, остров не раскрывается.
+        case gateWaiting
     }
 
     struct DayStats: Codable, Equatable {
@@ -51,6 +56,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         var social: TimeInterval = 0
         var blocked = 0
         var overrides = 0
+        var checkIns: [CheckIn] = []
 
         init(deep: TimeInterval = 0, social: TimeInterval = 0, blocked: Int = 0, overrides: Int = 0) {
             self.deep = deep
@@ -67,9 +73,10 @@ final class FocusFeature: ObservableObject, IslandFeature {
             social = try c.decodeIfPresent(TimeInterval.self, forKey: .social) ?? 0
             blocked = try c.decodeIfPresent(Int.self, forKey: .blocked) ?? 0
             overrides = try c.decodeIfPresent(Int.self, forKey: .overrides) ?? 0
+            checkIns = try c.decodeIfPresent([CheckIn].self, forKey: .checkIns) ?? []
         }
 
-        private enum CodingKeys: String, CodingKey { case deep, social, blocked, overrides }
+        private enum CodingKeys: String, CodingKey { case deep, social, blocked, overrides, checkIns }
     }
 
     struct Settings: Codable, Equatable {
@@ -123,18 +130,20 @@ final class FocusFeature: ObservableObject, IslandFeature {
         var phase: Phase = .idle
         var phaseStart = Date()
         var completed = 0
-        var overrideUntil: Date?
+        var passes: [String: Date] = [:]
+        var holds: [String: Date] = [:]
         var cooldownUntil: Date?
         var graceEndsAt: Date?
         var restEndsAt: Date?
 
         init(phase: Phase = .idle, phaseStart: Date = Date(), completed: Int = 0,
-             overrideUntil: Date? = nil, cooldownUntil: Date? = nil,
+             passes: [String: Date] = [:], holds: [String: Date] = [:], cooldownUntil: Date? = nil,
              graceEndsAt: Date? = nil, restEndsAt: Date? = nil) {
             self.phase = phase
             self.phaseStart = phaseStart
             self.completed = completed
-            self.overrideUntil = overrideUntil
+            self.passes = passes
+            self.holds = holds
             self.cooldownUntil = cooldownUntil
             self.graceEndsAt = graceEndsAt
             self.restEndsAt = restEndsAt
@@ -146,14 +155,15 @@ final class FocusFeature: ObservableObject, IslandFeature {
             phase = try c.decodeIfPresent(Phase.self, forKey: .phase) ?? .idle
             phaseStart = try c.decodeIfPresent(Date.self, forKey: .phaseStart) ?? Date()
             completed = try c.decodeIfPresent(Int.self, forKey: .completed) ?? 0
-            overrideUntil = try c.decodeIfPresent(Date.self, forKey: .overrideUntil)
+            passes = try c.decodeIfPresent([String: Date].self, forKey: .passes) ?? [:]
+            holds = try c.decodeIfPresent([String: Date].self, forKey: .holds) ?? [:]
             cooldownUntil = try c.decodeIfPresent(Date.self, forKey: .cooldownUntil)
             graceEndsAt = try c.decodeIfPresent(Date.self, forKey: .graceEndsAt)
             restEndsAt = try c.decodeIfPresent(Date.self, forKey: .restEndsAt)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case phase, phaseStart, completed, overrideUntil, cooldownUntil, graceEndsAt, restEndsAt
+            case phase, phaseStart, completed, passes, holds, cooldownUntil, graceEndsAt, restEndsAt
         }
     }
 
@@ -175,8 +185,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
     }
 
     /// Расширение острова ставит AppDelegate после постройки островов (у фич нет ссылки на них).
-    var showIsland: ((_ featureID: String, _ autoCollapse: TimeInterval?, _ point: CGPoint?, _ forceExpand: Bool, _ forceCollapse: Bool) -> Void)?
-    var showIslandIfCollapsed: ((_ featureID: String, _ autoCollapse: TimeInterval?, _ point: CGPoint?) -> Void)?
+    var showIsland: ((_ featureID: String, _ autoCollapse: TimeInterval?, _ point: CGPoint?) -> Void)?
+    var selectInIsland: ((_ featureID: String) -> Void)?
 
     // MARK: - Состояние
 
@@ -192,12 +202,17 @@ final class FocusFeature: ObservableObject, IslandFeature {
     @Published private(set) var pendingStart = false
     @Published private(set) var graceEndsAt: Date?
     @Published private(set) var restEndsAt: Date?
-    @Published private(set) var overrideUntil: Date?
+    /// До какого времени открыто по Pass (или удержанию) и закрыто по Hold; ключ — цель из `Kind.distractor`.
+    @Published private(set) var passes: [String: Date] = [:]
+    @Published private(set) var holds: [String: Date] = [:]
+    /// Последний разговор с Gatekeeper и показан ли он вместо обычного экрана Фокуса.
+    @Published private(set) var chat: GateChat?
+    @Published private(set) var chatShown = false
+    @Published var draft = ""
+    var gateServer: () -> Gatekeeper.Server? = Gatekeeper.server
     @Published private(set) var cooldownUntil: Date?
     /// Непрерывная неизвестность вкладки Firefox дольше 3 с или нет AX — бейдж-предупреждение.
     @Published private(set) var firefoxWarning = false
-    /// Человеческое имя заблокированного сайта во вкладке Firefox — для плашки grace.
-    @Published private(set) var firefoxSiteName: String?
     @Published private(set) var tickNow = Date()
     /// Секунды без ввода на последнем тике (для статуса «Пауза · нет ввода»); не @Published: вид и так перерисовывается по tickNow.
     private(set) var hidIdle: TimeInterval = 0
@@ -281,10 +296,14 @@ final class FocusFeature: ObservableObject, IslandFeature {
     /// Имя текущего отвлекающего приложения для плашки grace («Telegram», «YouTube», …).
     var graceTitle: String {
         guard case .distractor(let id) = kind else { return "" }
-        if id == Self.firefoxBundle { return firefoxSiteName ?? "Firefox" }
-        if id == "ru.keepcoder.Telegram" { return "Telegram" }
-        if id == "net.whatsapp.WhatsApp" { return "WhatsApp" }
-        return id
+        return Self.targetName(id)
+    }
+
+    nonisolated static func targetName(_ target: String) -> String {
+        if target.hasPrefix(sitePrefix) { return siteDisplayName(String(target.dropFirst(sitePrefix.count))) }
+        if target == "ru.keepcoder.Telegram" { return "Telegram" }
+        if target == "net.whatsapp.WhatsApp" { return "WhatsApp" }
+        return target
     }
 
     // MARK: - IslandFeature
@@ -366,6 +385,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         pendingStart = false
         graceEndsAt = nil
         blockedThisVisit = false
+        closeChat()
         scheduleAlarm()
         save()
     }
@@ -474,6 +494,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
     func setKind(_ newKind: Kind, now: Date) -> [Event] {
         let wasDistractor = isDistractor(kind)
         let isNowDistractor = isDistractor(newKind)
+        // Другое отвлекающее — новый визит: блокировка соседа на него не переносится.
+        if wasDistractor, isNowDistractor, newKind != kind { blockedThisVisit = false }
         kind = newKind
 
         if pendingStart, newKind != .work { pendingStart = false }
@@ -484,13 +506,14 @@ final class FocusFeature: ObservableObject, IslandFeature {
             }
             // В отдыхе соцсети свободны: grace не запускаем, он стартует свежим
             // в первом тике после перехода rest → idle, если пользователь всё ещё там.
-            if !passAllowed(now: now), graceEndsAt == nil, !blockedThisVisit, phase != .rest {
+            if case .distractor(let target) = newKind, isOpen(target, now: now) || isHeld(target, now: now) {
+                pauseGrace(now: now)
+            } else if graceEndsAt == nil, !blockedThisVisit, phase != .rest {
                 graceEndsAt = now.addingTimeInterval(graceLeft)
             }
         } else if wasDistractor {
-            if let ends = graceEndsAt { graceLeft = max(0, ends.timeIntervalSince(now)) }
+            pauseGrace(now: now)
             leftAt = now
-            graceEndsAt = nil
             blockedThisVisit = false
         }
         return []
@@ -509,6 +532,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
             if graceEndsAt != nil { graceEndsAt = nil; changed = true }
             graceLeft = Self.gracePeriod
             if blockedThisVisit { blockedThisVisit = false; changed = true }
+            if chat != nil { closeChat() }
             if restEndsAt == nil { restEndsAt = phaseStart.addingTimeInterval(restTarget); changed = true }
             if let ends = restEndsAt, now >= ends {
                 phase = .idle
@@ -546,8 +570,18 @@ final class FocusFeature: ObservableObject, IslandFeature {
             return events
         }
 
-        if let until = overrideUntil, now >= until, !isDistractor(kind) {
-            overrideUntil = nil // истёк, пока был в работе: молча
+        // Вышедшие сроки убираются, разговор о них закончен. Пока человек в приложении,
+        // Pass убирает ветка ниже: ей нужен сигнал и свежие 30 с.
+        if let chat, (chat.state == .passed && !isOpen(chat.target, now: now))
+            || (chat.state == .held && !isHeld(chat.target, now: now)) {
+            closeChat()
+        }
+        for (target, until) in passes where now >= until && kind != .distractor(target) {
+            passes[target] = nil
+            changed = true
+        }
+        for (target, until) in holds where now >= until {
+            holds[target] = nil
             changed = true
         }
 
@@ -558,18 +592,21 @@ final class FocusFeature: ObservableObject, IslandFeature {
             for part in Self.split(from: last, to: now, calendar: .current) {
                 days[part.key, default: DayStats()].deep += part.seconds
             }
-        } else if isDistractor(kind), phase != .rest {
+        } else if case .distractor(let target) = kind, phase != .rest {
             for part in Self.split(from: last, to: now, calendar: .current) {
                 days[part.key, default: DayStats()].social += part.seconds
             }
-            if let until = overrideUntil, now < until {
-                // Домашний проход: grace не нужен.
-                graceEndsAt = nil
-            } else if overrideUntil != nil {
-                overrideUntil = nil
+            if isOpen(target, now: now) {
+                pauseGrace(now: now)
+            } else if passes[target] != nil {
+                passes[target] = nil
                 graceEndsAt = now.addingTimeInterval(Self.gracePeriod)
                 changed = true
                 events.append(.expirySound)
+            } else if isHeld(target, now: now) {
+                graceEndsAt = nil
+                events += blockEvents(now: now, count: !blockedThisVisit)
+                blockedThisVisit = true
             } else if let grace = graceEndsAt {
                 if now >= grace {
                     events += blockEvents(now: now, count: !blockedThisVisit)
@@ -595,25 +632,119 @@ final class FocusFeature: ObservableObject, IslandFeature {
         return events
     }
 
-    /// Выдать override-проход. Кулдаун идёт от конца прохода, чтобы цепочка проходов не была непрерывной.
-    func grantOverride(now: Date) -> Bool {
-        guard canOverride(now: now) else { return false }
-        overrideUntil = now.addingTimeInterval(settings.overridePassSec)
-        graceLeft = Self.gracePeriod // после прохода снова есть 30 с, чтобы закончить
-        cooldownUntil = (overrideUntil ?? now).addingTimeInterval(settings.overrideCooldownSec)
-        graceEndsAt = nil
+    /// Проход удержанием, когда сервер не ответил: только то, о чём спрашивали.
+    /// Кулдаун идёт от конца прохода, чтобы цепочка проходов не была непрерывной.
+    func grantFallbackPass(now: Date) -> Bool {
+        guard let chat, chat.state == .failed, canOverride(now: now) else { return false }
+        let until = now.addingTimeInterval(settings.overridePassSec)
+        cooldownUntil = until.addingTimeInterval(settings.overrideCooldownSec)
         days[Self.dayKey(now), default: DayStats()].overrides += 1
+        passes[chat.target] = until
+        self.chat?.state = .passed
         save()
         return true
     }
 
     func canOverride(now: Date) -> Bool {
-        (overrideUntil ?? .distantPast) <= now && (cooldownUntil ?? .distantPast) <= now
+        (cooldownUntil ?? .distantPast) <= now
     }
 
-    func passAllowed(now: Date) -> Bool {
-        if let until = overrideUntil, now < until { return true }
-        return false
+    func isOpen(_ target: String, now: Date) -> Bool {
+        passes[target].map { now < $0 } ?? false
+    }
+
+    func isHeld(_ target: String, now: Date) -> Bool {
+        holds[target].map { now < $0 } ?? false
+    }
+
+    // MARK: - Gatekeeper
+
+    /// Разговор после блокировки: про то же приложение продолжается, про другое начинается заново.
+    /// Молчавший сервер при новом визите спрашивается снова: удержание только пока он не отвечает.
+    private func openChat(_ target: String, newVisit: Bool, now: Date) {
+        if chat?.target != target || (newVisit && chat?.state == .failed) {
+            var fresh = GateChat(target: target, name: Self.targetName(target))
+            if isHeld(target, now: now) { fresh.state = .held }
+            chat = fresh
+            draft = ""
+        }
+        chatShown = true
+    }
+
+    /// Крестик в разговоре: он продолжится при следующей блокировке.
+    func dismissChat() { chatShown = false }
+
+    private func closeChat() {
+        chat = nil
+        chatShown = false
+        draft = ""
+    }
+
+    /// Реплика человека → запрос к серверу; nil — отправлять нечего или некуда.
+    func submit(_ text: String, now: Date) -> URLRequest? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard chat?.state == .talking, !text.isEmpty else { return nil }
+        chat?.messages.append(.init(role: "user", content: text))
+        draft = ""
+        return request(now: now)
+    }
+
+    /// Повторить после молчания сервера.
+    func retry(now: Date) -> URLRequest? {
+        guard chat?.state == .failed else { return nil }
+        return request(now: now)
+    }
+
+    private func request(now: Date) -> URLRequest? {
+        guard let chat else { return nil }
+        guard let server = gateServer() else {
+            self.chat?.state = .failed
+            return nil
+        }
+        self.chat?.state = .sending
+        return Gatekeeper.request(server, chat, today: days[Self.dayKey(now)]?.checkIns ?? [], now: now)
+    }
+
+    /// Ответ сервера про `sent.target`. Выданное действует, даже если спрашивают уже про другое
+    /// (иначе переключение снимало бы Hold); в отдыхе соцсети и так свободны.
+    func receive(_ data: Data?, status: Int?, for sent: GateChat, now: Date) {
+        guard phase != .rest else { return }
+        let shown = chat?.target == sent.target
+        let verdict = Gatekeeper.verdict(data, status: status)
+        let until = now.addingTimeInterval(TimeInterval((verdict?.minutes ?? 0) * 60))
+        var state = GateChat.State.talking
+        switch verdict?.decision {
+        case "pass": passes[sent.target] = until; state = .passed
+        case "hold": holds[sent.target] = until; state = .held
+        case nil: state = .failed
+        default: break
+        }
+        if let verdict, verdict.decision != "none" {
+            days[Self.dayKey(now), default: DayStats()].checkIns.append(
+                CheckIn(at: now, decision: verdict.decision, minutes: verdict.minutes))
+            save()
+        }
+        guard shown else { return }
+        if let verdict { chat?.messages.append(.init(role: "assistant", content: verdict.reply)) }
+        chat?.state = state
+    }
+
+    /// Отправить набранное из поля.
+    func send() {
+        if let request = submit(draft, now: Date()) { perform(request) }
+    }
+
+    func retrySend() {
+        if let request = retry(now: Date()) { perform(request) }
+    }
+
+    private func perform(_ request: URLRequest) {
+        guard let sent = chat else { return }
+        Task {
+            let result = try? await URLSession.shared.data(for: request)
+            let status = (result?.1 as? HTTPURLResponse)?.statusCode
+            receive(result?.0, status: status, for: sent, now: Date())
+        }
     }
 
     // MARK: - Внутренняя логика
@@ -621,6 +752,13 @@ final class FocusFeature: ObservableObject, IslandFeature {
     private func isDistractor(_ kind: Kind) -> Bool {
         if case .distractor = kind { return true }
         return false
+    }
+
+    /// Запас останавливается там, где был: переход в открытое приложение его не восстанавливает.
+    private func pauseGrace(now: Date) {
+        guard let ends = graceEndsAt else { return }
+        graceLeft = max(0, ends.timeIntervalSince(now))
+        graceEndsAt = nil
     }
 
     /// События блокировки текущего отвлекающего приложения. `count` — засчитывать ли попытку в статистику.
@@ -632,9 +770,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
             lastCountedBlockAt = now
             days[Self.dayKey(now), default: DayStats()].blocked += 1
         }
-        var events: [Event] = id == Self.firefoxBundle ? [.closeFirefoxTab] : [.hideDesktop(id)]
-        events.append(.expandIfCollapsed(autoCollapse: 10))
-        return events
+        openChat(id, newVisit: count, now: now)
+        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), .gateWaiting]
     }
 
     private func setSuspended(_ value: Bool) {
@@ -699,7 +836,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
             firefoxTimer = nil
             unknownSince = nil
             firefoxWarning = false
-            firefoxSiteName = nil
         }
         let events = setKind(classify(bundleID: bundle), now: Date())
         apply(events)
@@ -728,12 +864,11 @@ final class FocusFeature: ObservableObject, IslandFeature {
         unknownSince = nil
         firefoxWarning = false
         if let site = Self.blockedSite(forURL: url, enabled: Set(settings.blockedSites)) {
-            firefoxSiteName = Self.siteDisplayName(site)
-            if kind != .distractor(Self.firefoxBundle) {
-                apply(setKind(.distractor(Self.firefoxBundle), now: Date()))
+            let target = Kind.distractor(Self.sitePrefix + site)
+            if kind != target {
+                apply(setKind(target, now: Date()))
             }
         } else {
-            firefoxSiteName = nil
             let newKind: Kind = settings.workApps.contains(Self.firefoxBundle) ? .work : .neutral
             if kind != newKind {
                 apply(setKind(newKind, now: Date()))
@@ -750,13 +885,12 @@ final class FocusFeature: ObservableObject, IslandFeature {
                 NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.hide()
             case .closeFirefoxTab:
                 Self.postCloseTab()
-                showIslandIfCollapsed?(id, 10, Self.mousePoint())
             case .expirySound:
                 if settings.soundEnabled { NSSound(named: "Hero")?.play() }
             case .showStartPanel(let autoCollapse):
-                showIsland?(id, autoCollapse, Self.mousePoint(), true, false)
-            case .expandIfCollapsed(let autoCollapse):
-                showIslandIfCollapsed?(id, autoCollapse, Self.mousePoint())
+                showIsland?(id, autoCollapse, Self.mousePoint())
+            case .gateWaiting:
+                selectInIsland?(id)
             }
         }
     }
@@ -773,13 +907,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: 13, keyDown: down) else { continue } // 13 = W
             event.flags = [.maskCommand]
             event.post(tap: .cgSessionEventTap)
-        }
-    }
-
-    /// Выдача override из UI: логика + раскрытие острова на время прохода.
-    func grantOverrideFromUI() {
-        if grantOverride(now: Date()) {
-            showIsland?(id, settings.overridePassSec + 2, Self.mousePoint(), true, false)
         }
     }
 
@@ -907,7 +1034,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
                 phase = store.session.phase
                 phaseStart = store.session.phaseStart
                 completed = store.session.completed
-                overrideUntil = store.session.overrideUntil
+                passes = store.session.passes
+                holds = store.session.holds
                 cooldownUntil = store.session.cooldownUntil
                 // graceEndsAt с диска не восстанавливаем: если спереди всё ещё distractor,
                 // setKind в start() запустит честный свежий grace, иначе старый пустой grace
@@ -969,7 +1097,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         guard canSave else { return }
         let session = Session(
             phase: phase, phaseStart: phaseStart, completed: completed,
-            overrideUntil: overrideUntil, cooldownUntil: cooldownUntil,
+            passes: passes, holds: holds, cooldownUntil: cooldownUntil,
             graceEndsAt: graceEndsAt, restEndsAt: restEndsAt)
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -1098,31 +1226,6 @@ func focusSelfTest() {
         let fresh = advance(f, &t, 29)
         precondition(!fresh.contains(hidden), "через 5 минут снова 30 с: \(fresh)")
         precondition(advance(f, &t, 1).contains(hidden))
-        try? FileManager.default.removeItem(at: tmp)
-    }
-
-    // C: override — проход 60 с, кулдаун от конца прохода, повторная выдача после кулдауна
-    do {
-        let (f, tmp) = make()
-        var t = t0
-        let pass = Int(f.settings.overridePassSec)
-        let cooldown = Int(f.settings.overrideCooldownSec)
-        precondition(pass == 60 && cooldown == 60, "pass=\(pass) cooldown=\(cooldown)")
-        _ = f.setKind(.work, now: t)
-        _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
-        precondition(f.grantOverride(now: t))
-        precondition(!f.grantOverride(now: t), "повторный override запрещён проходом")
-        _ = f.setKind(.distractor("ru.keepcoder.Telegram"), now: t)
-        let during = advance(f, &t, pass - 1)
-        precondition(!during.contains(.expirySound) && !during.contains(.hideDesktop("ru.keepcoder.Telegram")), "\(during)")
-        let expiry = advance(f, &t, 1)
-        precondition(expiry.contains(.expirySound), "\(expiry)")
-        precondition(f.today.social == TimeInterval(pass), "\(f.today)")
-        _ = advance(f, &t, cooldown - 1) // ещё до конца кулдауна от конца прохода
-        precondition(!f.grantOverride(now: t), "кулдаун ещё не истёк")
-        _ = advance(f, &t, 1)
-        precondition(f.grantOverride(now: t), "после кулдауна override снова доступен")
-        precondition(f.today.overrides == 2)
         try? FileManager.default.removeItem(at: tmp)
     }
 
@@ -1384,6 +1487,8 @@ func selfTest() {
     MainActor.assumeIsolated { layoutSelfTest() }
     gesturesSelfTest()
     MainActor.assumeIsolated { focusSelfTest() }
+    gatekeeperSelfTest()
+    MainActor.assumeIsolated { gateFlowSelfTest() }
     chatSelfTest()
     mathSelfTest()
     print("selftest ok")
