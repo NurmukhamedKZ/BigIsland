@@ -412,17 +412,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
         save()
     }
 
-    /// Закончить сессию без отдыха. Уже набранное время учёбы сохраняется.
-    func endSession() {
-        phase = .idle
-        phaseStart = Date()
-        pendingStart = false
-        restEndsAt = nil
-        alarm?.invalidate()
-        alarm = nil
-        save()
-    }
-
     /// Сигнал фазы: 50 мин учёбы или конец отдыха. Счёт учёбы идёт дальше, фаза сама не меняется.
     nonisolated static func alarm(for phase: Phase) -> (after: TimeInterval, sound: String)? {
         switch phase {

@@ -258,9 +258,9 @@ private struct PomodoroStrip: View {
                 TickScale(value: 1 - feature.phaseProgress)
             }
             HStack(spacing: 8) {
-                if phase != .idle {
+                if phase == .rest {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(phase == .study ? "Учёба" : "Отдых, осталось").caption()
+                        Text("Отдых, осталось").caption()
                         Text(clock(feature.phaseClock))
                             .font(.system(size: 15, design: .monospaced))
                             .foregroundStyle(Theme.text)
@@ -269,16 +269,10 @@ private struct PomodoroStrip: View {
                 }
                 if phase == .study {
                     Button("Отдых", action: feature.finishStudy)
-                        .buttonStyle(QuietButtonStyle())
+                        .buttonStyle(PrimaryButtonStyle())
                 } else {
                     Button("Учиться", action: feature.startStudy)
                         .buttonStyle(PrimaryButtonStyle())
-                }
-                if phase != .idle {
-                    Button(action: feature.endSession) { Image(systemName: "stop.fill") }
-                        .buttonStyle(RoundButtonStyle())
-                        .help("Закончить сессию")
-                        .accessibilityLabel("Закончить сессию")
                 }
             }
         }
