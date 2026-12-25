@@ -16,7 +16,7 @@ struct GateChat: Equatable {
     }
 
     let id = UUID()
-    /// Bundle id приложения или "site:youtube".
+    /// Bundle id приложения или "site:youtube.com".
     let target: String
     let name: String
     var messages: [Message]
@@ -43,6 +43,18 @@ enum Gatekeeper {
         let secret: String
     }
 
+    /// Настройки из панели «Фокуса».
+    struct Profile {
+        var name = "", goal = "", personality = "gentle"
+        var strictness = 3
+    }
+
+    /// Тоны, которые знает сервер, и их названия на экране.
+    static let tones: [(id: String, name: String)] = [
+        ("gentle", "Мягкий"), ("direct", "Прямой"), ("witty", "Шутливый"),
+        ("encouraging", "Ободряющий"), ("reflective", "Вдумчивый"), ("skeptical", "Скептичный"),
+    ]
+
     struct Verdict: Decodable, Equatable {
         let reply: String
         let decision: String
@@ -60,16 +72,15 @@ enum Gatekeeper {
         return Server(url: url, secret: secret)
     }
 
-    static func request(_ server: Server, _ chat: GateChat, today: [CheckIn], now: Date,
+    static func request(_ server: Server, _ chat: GateChat, profile: Profile = .init(), today: [CheckIn], now: Date,
                         calendar: Calendar = .current) -> URLRequest {
         struct Past: Encodable {
             let time, decision: String
             let minutes: Int
         }
         struct Body: Encodable {
-            // Имя, цель, тон и строгость станут настройками в #3.
-            var name = "", goal = "", personality = "gentle"
-            var strictness = 3
+            let name, goal, personality: String
+            let strictness: Int
             let app, localTime: String
             let messages: [GateChat.Message]
             let today: [Past]
@@ -85,6 +96,8 @@ enum Gatekeeper {
             return clipped
         }
         let body = Body(
+            name: clip(profile.name, 40), goal: clip(profile.goal, 200),
+            personality: profile.personality, strictness: profile.strictness,
             app: clip(chat.name, 60), localTime: clock(now),
             messages: chat.messages.suffix(12).map { .init(role: $0.role, content: clip($0.content, 500)) },
             today: today.suffix(20).map { Past(time: clock($0.at), decision: $0.decision, minutes: $0.minutes) })
@@ -161,7 +174,7 @@ func gateFlowSelfTest() {
         FileManager.default.temporaryDirectory.appendingPathComponent("BigIsland-gate-selftest-\(UUID().uuidString).json")
     }
     func make(_ url: URL? = nil) -> FocusFeature {
-        let f = FocusFeature(fileURL: url ?? temp(), legacyPomodoroURL: temp())
+        let f = FocusFeature(fileURL: url ?? temp(), legacyPomodoroURL: temp(), defaults: selftestDefaults())
         f.gateServer = { Gatekeeper.Server(url: URL(string: "https://example.invalid/api/check-in")!, secret: "s") }
         return f
     }
@@ -248,13 +261,13 @@ func gateFlowSelfTest() {
     do {
         let f = make()
         var t = t0
-        _ = blocked(f, &t, "site:youtube")
+        _ = blocked(f, &t, "site:youtube.com")
         answer(f, "hold", 5, t)
         _ = f.setKind(.work, now: t)
-        _ = f.setKind(.distractor("site:youtube"), now: t)
+        _ = f.setKind(.distractor("site:youtube.com"), now: t)
         _ = advance(f, &t, 3)
         let before = f.today.blocked
-        _ = f.setKind(.distractor("site:linkedin"), now: t)
+        _ = f.setKind(.distractor("site:linkedin.com"), now: t)
         _ = advance(f, &t, 3)
         precondition(f.today.blocked == before + 1, "\(before) \(f.today.blocked)")
     }
@@ -364,10 +377,10 @@ func gateFlowSelfTest() {
     do {
         let f = make()
         var t = t0
-        let events = blocked(f, &t, "site:youtube")
+        let events = blocked(f, &t, "site:youtube.com")
         precondition(events.contains(.closeFirefoxTab) && f.chat?.name == "YouTube", "\(events)")
         answer(f, "pass", 5, t)
-        _ = f.setKind(.distractor("site:linkedin"), now: t)
+        _ = f.setKind(.distractor("site:linkedin.com"), now: t)
         let other = advance(f, &t, 30)
         precondition(other.contains(.closeFirefoxTab) && f.chat?.name == "LinkedIn", "\(other)")
     }
