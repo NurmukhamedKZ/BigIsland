@@ -58,6 +58,8 @@ Priorities stay the app's priorities: speed, smoothness, easy to add features. T
 
 ## Components
 
+- Focus settings: header with back and three page chips (Блокировка, Gatekeeper, Общее). The distractor list is two columns of `line` capsules; a pending removal shows its countdown and «Оставить».
+
 - `PillButton`: primary = accent capsule with on-accent label; secondary = `press` outline capsule with text label.
 - Chips and segmented options: selected = `line` capsule and text colour, unselected = muted.
 - `HoldButton`: `line` capsule filled by `press` while held.

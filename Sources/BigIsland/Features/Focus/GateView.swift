@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// Разговор с Gatekeeper вместо обычного экрана Фокуса.
-/// Поле появляется только по клику: до него остров не забирает клавиатуру у другого окна.
+/// После блокировки поле появляется только по клику: до него остров не забирает клавиатуру у другого окна.
 struct GateView: View {
     @ObservedObject var feature: FocusFeature
+    /// Открыт кнопкой «Спросить»: поле показываем сразу.
+    var typeNow = false
     @State private var typing = false
     @FocusState private var focused: Bool
 
@@ -30,6 +32,7 @@ struct GateView: View {
                 footer(chat)
             }
             .foregroundStyle(Theme.text)
+            .onAppear { typing = typeNow }
             // Новый разговор снова ждёт клика в поле.
             .onChange(of: chat.id) { typing = false }
         }

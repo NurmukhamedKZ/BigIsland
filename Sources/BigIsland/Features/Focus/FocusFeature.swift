@@ -1,16 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// Фокус: единый помодоро-таймер и автоматическая дисциплина.
+/// Фокус: таймер учёбы и отдыха и автоматическая дисциплина.
 /// Фаза сессии (idle/study/rest) — единственный источник правды и для ручного
-/// секундомера, и для автоначисления глубокой работы, и для блокировки соцсетей.
-/// Автостарт из idle по присутствию в work-приложении не начинает учёбу сам:
-/// он показывает панель «Начало обучения», учёба начинается только по кнопке «ОК».
+/// секундомера, и для автоначисления глубокой работы, и для блокировки отвлекающих.
+/// Автостарт из idle по присутствию в любом не отвлекающем приложении не начинает учёбу сам:
+/// он показывает панель «Начало обучения», учёба начинается только по кнопке «Начать».
+/// Учёба идёт до кнопки «Отдых», отдых 10 минут; блокировка действует всегда, кроме отдыха.
+/// В список отвлекающих добавляется сразу, убирается через час; так же строгость Gatekeeper:
+/// повышается сразу, понижается через час.
 /// Глубокая работа начисляется только при свежем HID-вводе (≤120 с, включая мышь)
 /// в фазе study и не в отвлекающем приложении. Банка перерыва больше нет:
 /// вход в отвлекающее приложение вне отдыха даёт grace 30 с, потом приложение
 /// прячется / вкладка Firefox закрывается, а во вкладке ждёт вопрос, зачем оно было нужно (Gatekeeper).
-/// Остров из-за этого не раскрывается: сам он открывается только напомнить про старт учёбы.
+/// Остров после блокировки раскрывается с этим вопросом на 3 с (если навели мышь — пока не уведут).
 /// Pass открывает только это приложение или сайт на выданные минуты, Hold закрывает его на 5 минут.
 /// Удержание (5 с — проход 60 с, следующий не раньше чем через 60 с после конца предыдущего)
 /// есть только когда сервер не отвечает.
@@ -21,22 +24,23 @@ final class FocusFeature: ObservableObject, IslandFeature {
     let title = "Фокус"
     let icon = "shield.fill"
 
-    /// Цель-сайт: "site:youtube"; приложение — его bundle id.
+    /// Цель-сайт: "site:youtube.com"; приложение — его bundle id.
     nonisolated static let sitePrefix = "site:"
-    static let studyTarget: TimeInterval = 50 * 60
-    static let shortRest: TimeInterval = 10 * 60
-    static let longRest: TimeInterval = 30 * 60
-    static let roundsPerCycle = 4
+    static let restTarget: TimeInterval = 10 * 60
+    /// Столько остров держит разговор после блокировки, если на него не навели мышь.
+    static let gateShowTime: TimeInterval = 3
+    /// Столько проходит между «Убрать» (или понижением строгости) и тем, как это подействует.
+    static let looseningDelay: TimeInterval = 60 * 60
 
     // MARK: - Типы
 
     enum Phase: String, Codable { case idle, study, rest }
 
     enum Kind: Equatable {
+        /// Любое не отвлекающее приложение или вкладка.
         case work
-        /// distractor("ru.keepcoder.Telegram") или distractor("site:youtube") — вкладка Firefox
+        /// distractor("ru.keepcoder.Telegram") или distractor("site:youtube.com") — вкладка Firefox
         case distractor(String)
-        case neutral
         /// Firefox на экране, но вкладку пока не удалось опознать (нет AX, адресная строка в фокусе).
         case unknown
     }
@@ -47,7 +51,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
         case expirySound
         /// Показать панель «Начало обучения» с временным пином острова.
         case showStartPanel(autoCollapse: TimeInterval)
-        /// Вопрос Gatekeeper ждёт: следующее наведение покажет Фокус, остров не раскрывается.
+        /// Первая блокировка визита: раскрыть остров с разговором ненадолго, клавиатуру не забирать.
+        case showGate
+        /// Повтор той же блокировки: остров не раскрывать, только оставить Фокус выбранным.
         case gateWaiting
     }
 
@@ -85,63 +91,84 @@ final class FocusFeature: ObservableObject, IslandFeature {
         var overrideCooldownSec: TimeInterval = 60
         var deepTargetSec: TimeInterval = 300 * 60
         var soundEnabled = true
-        var workApps: [String] = ["com.cmuxterm.app", "md.obsidian", "com.anthropic.aibo.macOS", "org.mozilla.firefox"]
-        var distractorApps: [String] = ["ru.keepcoder.Telegram", "net.whatsapp.WhatsApp"]
-        var blockedSites: [String] = ["youtube", "linkedin", "whatsappWeb", "telegramWeb"]
+        /// Один список отвлекающих: bundle id приложений и "site:<домен>".
+        var distractors = ["ru.keepcoder.Telegram", "net.whatsapp.WhatsApp", "site:youtube.com",
+                           "site:linkedin.com", "site:web.whatsapp.com", "site:web.telegram.org"]
+        /// Отложенные удаления: цель → когда она пропадёт из списка.
+        var removals: [String: Date] = [:]
+        /// Как Gatekeeper разговаривает; уходит на сервер с каждой репликой.
+        var userName = ""
+        var goal = ""
+        var tone = "gentle"
+        var strictness = 3
+        /// Отложенное понижение строгости.
+        var lowering: Lowering?
 
-        init(overrideHoldSec: TimeInterval = 5, overridePassSec: TimeInterval = 60,
-             overrideCooldownSec: TimeInterval = 60, deepTargetSec: TimeInterval = 300 * 60,
-             soundEnabled: Bool = true,
-             workApps: [String] = ["com.cmuxterm.app", "md.obsidian", "com.anthropic.aibo.macOS", "org.mozilla.firefox"],
-             distractorApps: [String] = ["ru.keepcoder.Telegram", "net.whatsapp.WhatsApp"],
-             blockedSites: [String] = ["youtube", "linkedin", "whatsappWeb", "telegramWeb"]) {
-            self.overrideHoldSec = overrideHoldSec
-            self.overridePassSec = overridePassSec
-            self.overrideCooldownSec = overrideCooldownSec
-            self.deepTargetSec = deepTargetSec
-            self.soundEnabled = soundEnabled
-            self.workApps = workApps
-            self.distractorApps = distractorApps
-            self.blockedSites = blockedSites
+        struct Lowering: Codable, Equatable {
+            let strictness: Int
+            let at: Date
         }
+
+        var gateProfile: Gatekeeper.Profile {
+            .init(name: userName, goal: goal, personality: tone, strictness: strictness)
+        }
+
+        init() {}
 
         // Отсутствующий ключ в старом JSON настроек = дефолт, а не тихий сброс всех настроек в try?.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            overrideHoldSec = try c.decodeIfPresent(TimeInterval.self, forKey: .overrideHoldSec) ?? 5
-            overridePassSec = try c.decodeIfPresent(TimeInterval.self, forKey: .overridePassSec) ?? 60
-            overrideCooldownSec = try c.decodeIfPresent(TimeInterval.self, forKey: .overrideCooldownSec) ?? 60
-            deepTargetSec = try c.decodeIfPresent(TimeInterval.self, forKey: .deepTargetSec) ?? 300 * 60
-            soundEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEnabled) ?? true
-            workApps = try c.decodeIfPresent([String].self, forKey: .workApps)
-                ?? ["com.cmuxterm.app", "md.obsidian", "com.anthropic.aibo.macOS", "org.mozilla.firefox"]
-            distractorApps = try c.decodeIfPresent([String].self, forKey: .distractorApps)
+            overrideHoldSec = try c.decodeIfPresent(TimeInterval.self, forKey: .overrideHoldSec) ?? overrideHoldSec
+            overridePassSec = try c.decodeIfPresent(TimeInterval.self, forKey: .overridePassSec) ?? overridePassSec
+            overrideCooldownSec = try c.decodeIfPresent(TimeInterval.self, forKey: .overrideCooldownSec) ?? overrideCooldownSec
+            deepTargetSec = try c.decodeIfPresent(TimeInterval.self, forKey: .deepTargetSec) ?? deepTargetSec
+            soundEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEnabled) ?? soundEnabled
+            removals = try c.decodeIfPresent([String: Date].self, forKey: .removals) ?? removals
+            userName = try c.decodeIfPresent(String.self, forKey: .userName) ?? userName
+            goal = try c.decodeIfPresent(String.self, forKey: .goal) ?? goal
+            tone = try c.decodeIfPresent(String.self, forKey: .tone) ?? tone
+            strictness = try c.decodeIfPresent(Int.self, forKey: .strictness) ?? strictness
+            lowering = try c.decodeIfPresent(Lowering.self, forKey: .lowering)
+            if let list = try c.decodeIfPresent([String].self, forKey: .distractors) {
+                distractors = list
+            } else {
+                distractors = try Self.oldLists(decoder)
+            }
+        }
+
+        /// Раньше приложения и сайты лежали двумя списками, сайты — по коротким ключам.
+        private static func oldLists(_ decoder: Decoder) throws -> [String] {
+            let c = try decoder.container(keyedBy: OldKeys.self)
+            let apps = try c.decodeIfPresent([String].self, forKey: .distractorApps)
                 ?? ["ru.keepcoder.Telegram", "net.whatsapp.WhatsApp"]
-            blockedSites = try c.decodeIfPresent([String].self, forKey: .blockedSites)
+            let sites = try c.decodeIfPresent([String].self, forKey: .blockedSites)
                 ?? ["youtube", "linkedin", "whatsappWeb", "telegramWeb"]
+            let domains = ["youtube": "youtube.com", "linkedin": "linkedin.com",
+                           "whatsappWeb": "web.whatsapp.com", "telegramWeb": "web.telegram.org"]
+            return apps + sites.compactMap { domains[$0].map { FocusFeature.sitePrefix + $0 } }
         }
 
         private enum CodingKeys: String, CodingKey {
-            case overrideHoldSec, overridePassSec, overrideCooldownSec, deepTargetSec, soundEnabled, workApps, distractorApps, blockedSites
+            case overrideHoldSec, overridePassSec, overrideCooldownSec, deepTargetSec, soundEnabled, distractors, removals
+            case userName, goal, tone, strictness, lowering
         }
+        private enum OldKeys: String, CodingKey { case distractorApps, blockedSites }
     }
 
     private struct Session: Codable {
         var phase: Phase = .idle
         var phaseStart = Date()
-        var completed = 0
         var passes: [String: Date] = [:]
         var holds: [String: Date] = [:]
         var cooldownUntil: Date?
         var graceEndsAt: Date?
         var restEndsAt: Date?
 
-        init(phase: Phase = .idle, phaseStart: Date = Date(), completed: Int = 0,
+        init(phase: Phase = .idle, phaseStart: Date = Date(),
              passes: [String: Date] = [:], holds: [String: Date] = [:], cooldownUntil: Date? = nil,
              graceEndsAt: Date? = nil, restEndsAt: Date? = nil) {
             self.phase = phase
             self.phaseStart = phaseStart
-            self.completed = completed
             self.passes = passes
             self.holds = holds
             self.cooldownUntil = cooldownUntil
@@ -154,7 +181,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             phase = try c.decodeIfPresent(Phase.self, forKey: .phase) ?? .idle
             phaseStart = try c.decodeIfPresent(Date.self, forKey: .phaseStart) ?? Date()
-            completed = try c.decodeIfPresent(Int.self, forKey: .completed) ?? 0
             passes = try c.decodeIfPresent([String: Date].self, forKey: .passes) ?? [:]
             holds = try c.decodeIfPresent([String: Date].self, forKey: .holds) ?? [:]
             cooldownUntil = try c.decodeIfPresent(Date.self, forKey: .cooldownUntil)
@@ -163,7 +189,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case phase, phaseStart, completed, passes, holds, cooldownUntil, graceEndsAt, restEndsAt
+            case phase, phaseStart, passes, holds, cooldownUntil, graceEndsAt, restEndsAt
         }
     }
 
@@ -176,7 +202,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
     private struct LegacySession: Codable {
         var phase: String
         var phaseStart: Date
-        var completed: Int
     }
 
     private struct Store: Codable {
@@ -196,9 +221,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
     @Published private(set) var days: [String: DayStats] = [:]
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var phaseStart = Date()
-    @Published private(set) var completed = 0
-    @Published private(set) var kind: Kind = .neutral
-    /// Предложенный автостартом старт учёбы ждёт кнопку «ОК»; учёба ещё не идёт.
+    @Published private(set) var kind: Kind = .unknown
+    /// Предложенный автостартом старт учёбы ждёт кнопку «Начать»; учёба ещё не идёт.
     @Published private(set) var pendingStart = false
     @Published private(set) var graceEndsAt: Date?
     @Published private(set) var restEndsAt: Date?
@@ -239,6 +263,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     private let fileURL: URL
     private let legacyPomodoroURL: URL
+    private let defaults: UserDefaults
     private var canSave = true
 
     nonisolated private static var defaultFileURL: URL {
@@ -249,14 +274,13 @@ final class FocusFeature: ObservableObject, IslandFeature {
     private static let settingsKey = "focus.settings"
     nonisolated static let firefoxBundle = "org.mozilla.firefox"
 
-    init(fileURL: URL = FocusFeature.defaultFileURL, legacyPomodoroURL: URL? = nil) {
+    init(fileURL: URL = FocusFeature.defaultFileURL, legacyPomodoroURL: URL? = nil,
+         defaults: UserDefaults = .standard) {
         self.fileURL = fileURL
         self.legacyPomodoroURL = legacyPomodoroURL
             ?? fileURL.deletingLastPathComponent().appendingPathComponent("pomodoro.json")
-        if let data = UserDefaults.standard.data(forKey: Self.settingsKey),
-           let s = try? JSONDecoder().decode(Settings.self, from: data) {
-            settings = Self.normalizedSettings(s)
-        }
+        self.defaults = defaults
+        loadSettings()
     }
 
     /// Проход был 50 с; теперь 60 с — сохранённое старое значение 50 переносим на 60 при загрузке.
@@ -266,16 +290,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
         return s
     }
 
-    var restTarget: TimeInterval {
-        completed >= Self.roundsPerCycle ? Self.longRest : Self.shortRest
-    }
-
+    /// Цель есть только у отдыха: учёба идёт до кнопки «Отдых».
     var target: TimeInterval? {
-        switch phase {
-        case .idle: nil
-        case .study: Self.studyTarget
-        case .rest: restTarget
-        }
+        phase == .rest ? Self.restTarget : nil
     }
 
     /// Часы сессии: в учёбе — сколько прошло, в отдыхе — сколько осталось (как в верхней плашке).
@@ -283,13 +300,13 @@ final class FocusFeature: ObservableObject, IslandFeature {
         switch phase {
         case .idle: 0
         case .study: max(0, tickNow.timeIntervalSince(phaseStart))
-        case .rest: max(0, (restEndsAt ?? phaseStart.addingTimeInterval(restTarget)).timeIntervalSince(tickNow))
+        case .rest: max(0, (restEndsAt ?? phaseStart.addingTimeInterval(Self.restTarget)).timeIntervalSince(tickNow))
         }
     }
 
     /// Доля пройденной цели текущей фазы, 0…1.
     var phaseProgress: Double {
-        guard let target, target > 0 else { return 0 }
+        guard let target else { return 0 }
         return min(1, max(0, tickNow.timeIntervalSince(phaseStart) / target))
     }
 
@@ -299,11 +316,18 @@ final class FocusFeature: ObservableObject, IslandFeature {
         return Self.targetName(id)
     }
 
+    nonisolated static let siteNames = ["youtube.com": "YouTube", "linkedin.com": "LinkedIn",
+                                        "web.whatsapp.com": "WhatsApp Web", "web.telegram.org": "Telegram Web"]
+
     nonisolated static func targetName(_ target: String) -> String {
-        if target.hasPrefix(sitePrefix) { return siteDisplayName(String(target.dropFirst(sitePrefix.count))) }
+        if target.hasPrefix(sitePrefix) {
+            let domain = String(target.dropFirst(sitePrefix.count))
+            return siteNames[domain] ?? domain
+        }
         if target == "ru.keepcoder.Telegram" { return "Telegram" }
         if target == "net.whatsapp.WhatsApp" { return "WhatsApp" }
-        return target
+        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: target)?
+            .deletingPathExtension().lastPathComponent ?? target
     }
 
     // MARK: - IslandFeature
@@ -313,7 +337,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         if phase == .rest {
             graceEndsAt = nil
             if restEndsAt == nil {
-                restEndsAt = phaseStart.addingTimeInterval(restTarget)
+                restEndsAt = phaseStart.addingTimeInterval(Self.restTarget)
             }
         } else {
             restEndsAt = nil
@@ -361,13 +385,12 @@ final class FocusFeature: ObservableObject, IslandFeature {
     func confirmPendingStart() { confirmPendingStart(now: Date()) }
 
     func confirmPendingStart(now: Date) {
-        guard pendingStart, kind == .work, !suspended else { return }
+        guard pendingStart, !isDistractor(kind), !suspended else { return }
         beginStudy(now: now)
     }
 
     func beginStudy(now: Date) {
         if phase == .study, !pendingStart { return }
-        if completed >= Self.roundsPerCycle { completed = 0 }
         phase = .study
         phaseStart = now
         pendingStart = false
@@ -378,10 +401,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     func enterRest(now: Date) {
         guard phase == .study else { return }
-        completed += 1
         phase = .rest
         phaseStart = now
-        restEndsAt = now.addingTimeInterval(restTarget)
+        restEndsAt = now.addingTimeInterval(Self.restTarget)
         pendingStart = false
         graceEndsAt = nil
         blockedThisVisit = false
@@ -390,11 +412,10 @@ final class FocusFeature: ObservableObject, IslandFeature {
         save()
     }
 
-    /// Сброс цикла. Уже набранное время учёбы сохраняется.
-    func resetCycle() {
+    /// Закончить сессию без отдыха. Уже набранное время учёбы сохраняется.
+    func endSession() {
         phase = .idle
         phaseStart = Date()
-        completed = 0
         pendingStart = false
         restEndsAt = nil
         alarm?.invalidate()
@@ -408,9 +429,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
         guard let target else { return }
         let fire = phaseStart.addingTimeInterval(target)
         if fire > Date() {
-            let sound = phase == .study ? "Glass" : "Hero"
             let timer = Timer(fire: fire, interval: 0, repeats: false) { _ in
-                NSSound(named: sound)?.play()
+                NSSound(named: "Hero")?.play()
             }
             RunLoop.main.add(timer, forMode: .common)
             alarm = timer
@@ -441,36 +461,41 @@ final class FocusFeature: ObservableObject, IslandFeature {
         return result
     }
 
-    /// Какой заблокированный сайт виден в URL (без схемы), nil — не из списка.
-    nonisolated static func blockedSite(forURL url: String, enabled: Set<String>) -> String? {
-        var host = url.lowercased()
+    /// Адрес в любом виде («https://www.reddit.com/r/x») → домен; nil — это не адрес.
+    nonisolated static func siteDomain(_ input: String) -> String? {
+        var host = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let r = host.range(of: "://") { host = String(host[r.upperBound...]) }
         host = String(host.prefix { $0 != "/" && $0 != "?" && $0 != "#" && $0 != ":" })
-        let isYouTube = host == "youtu.be" || host == "youtube.com" || host.hasSuffix(".youtube.com")
-        let isLinkedIn = host == "linkedin.com" || host.hasSuffix(".linkedin.com")
-        if isYouTube && enabled.contains("youtube") { return "youtube" }
-        if isLinkedIn && enabled.contains("linkedin") { return "linkedin" }
-        if host == "web.whatsapp.com" && enabled.contains("whatsappWeb") { return "whatsappWeb" }
-        if host == "web.telegram.org" && enabled.contains("telegramWeb") { return "telegramWeb" }
-        return nil
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        if host == "youtu.be" { return "youtube.com" }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2, !labels.contains(""), !host.contains(" ") else { return nil }
+        return host
     }
 
-    nonisolated static func siteDisplayName(_ site: String) -> String {
-        switch site {
-        case "youtube": "YouTube"
-        case "linkedin": "LinkedIn"
-        case "whatsappWeb": "WhatsApp Web"
-        case "telegramWeb": "Telegram Web"
-        default: site
-        }
+    /// Какой домен из списка открыт по этому адресу (сам или поддомен), nil — не из списка.
+    nonisolated static func blockedSite(forURL url: String, domains: [String]) -> String? {
+        guard let host = siteDomain(url) else { return nil }
+        return domains.first { host == $0 || host.hasSuffix("." + $0) }
     }
 
     /// Классификация приложения (Firefox решает отдельный опрос вкладки).
     func classify(bundleID: String) -> Kind {
-        if settings.distractorApps.contains(bundleID) { return .distractor(bundleID) }
-        if bundleID == Self.firefoxBundle { return .unknown }
-        if settings.workApps.contains(bundleID) { return .work }
-        return .neutral
+        if settings.distractors.contains(bundleID) { return .distractor(bundleID) }
+        // Firefox уточняет опрос вкладки; экран блокировки — не работа.
+        if bundleID == Self.firefoxBundle || bundleID == "com.apple.loginwindow" { return .unknown }
+        return .work
+    }
+
+    /// Что сейчас в Firefox; url == nil — вкладку не опознать. Сайт из списка важнее самого Firefox в списке.
+    func firefoxKind(url: String?) -> Kind {
+        let other: Kind = settings.distractors.contains(Self.firefoxBundle)
+            ? .distractor(Self.firefoxBundle) : (url == nil ? .unknown : .work)
+        guard let url else { return other }
+        let domains = settings.distractors.filter { $0.hasPrefix(Self.sitePrefix) }
+            .map { String($0.dropFirst(Self.sitePrefix.count)) }
+        return Self.blockedSite(forURL: url, domains: domains)
+            .map { .distractor(Self.sitePrefix + $0) } ?? other
     }
 
     /// Серия дней с глубокой работой ≥ цели. Сегодня ещё не ломает серию до полуночи.
@@ -498,7 +523,8 @@ final class FocusFeature: ObservableObject, IslandFeature {
         if wasDistractor, isNowDistractor, newKind != kind { blockedThisVisit = false }
         kind = newKind
 
-        if pendingStart, newKind != .work { pendingStart = false }
+        // Неопознанная вкладка предложение не снимает: иначе остров раскрывался бы заново после каждого ⌘L.
+        if pendingStart, isNowDistractor { pendingStart = false }
 
         if isNowDistractor {
             if !wasDistractor, let leftAt, now.timeIntervalSince(leftAt) >= Self.graceRefill {
@@ -524,7 +550,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
         tickNow = now
         hidIdle = idleSeconds
         var events: [Event] = []
-        var changed = false
+        var changed = applyDue(now: now)
 
         // Отдых по истечении цели уходит в idle, никогда напрямую в учёбу.
         // Проверка до dt-guard: отдых, истекший во сне, на первом тике после пробуждения станет idle.
@@ -533,7 +559,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
             graceLeft = Self.gracePeriod
             if blockedThisVisit { blockedThisVisit = false; changed = true }
             if chat != nil { closeChat() }
-            if restEndsAt == nil { restEndsAt = phaseStart.addingTimeInterval(restTarget); changed = true }
+            if restEndsAt == nil { restEndsAt = phaseStart.addingTimeInterval(Self.restTarget); changed = true }
             if let ends = restEndsAt, now >= ends {
                 phase = .idle
                 phaseStart = now
@@ -545,9 +571,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
             changed = true
         }
 
-        // Единый гейт автостарта: idle + work-приложение + недавний ввод -> pending до кнопки «ОК».
+        // Единый гейт автостарта: idle + не отвлекающее приложение + недавний ввод -> pending до кнопки «Начать».
         if pendingStart {
-            if suspended || kind != .work || idleSeconds > 120 {
+            if suspended || isDistractor(kind) || idleSeconds > 120 {
                 pendingStart = false
                 changed = true
             }
@@ -671,6 +697,14 @@ final class FocusFeature: ObservableObject, IslandFeature {
         chatShown = true
     }
 
+    /// Разговор по своей инициативе, без блокировки. В отдыхе всё и так открыто.
+    func ask(about target: String, now: Date) {
+        guard phase != .rest else { return }
+        openChat(target, newVisit: true, now: now)
+        if isOpen(target, now: now) { chat?.state = .passed }
+        if isHeld(target, now: now) { chat?.state = .held }
+    }
+
     /// Крестик в разговоре: он продолжится при следующей блокировке.
     func dismissChat() { chatShown = false }
 
@@ -702,14 +736,16 @@ final class FocusFeature: ObservableObject, IslandFeature {
             return nil
         }
         self.chat?.state = .sending
-        return Gatekeeper.request(server, chat, today: days[Self.dayKey(now)]?.checkIns ?? [], now: now)
+        return Gatekeeper.request(server, chat, profile: settings.gateProfile,
+                                  today: days[Self.dayKey(now)]?.checkIns ?? [], now: now)
     }
 
     /// Ответ сервера про `sent.target`. Выданное действует, даже если спрашивают уже про другое
     /// (иначе переключение снимало бы Hold); в отдыхе соцсети и так свободны.
     func receive(_ data: Data?, status: Int?, for sent: GateChat, now: Date) {
         guard phase != .rest else { return }
-        let shown = chat?.target == sent.target
+        // По id, а не по приложению: ответ на прошлый разговор не должен лечь в новый про то же самое.
+        let shown = chat?.id == sent.id
         let verdict = Gatekeeper.verdict(data, status: status)
         let until = now.addingTimeInterval(TimeInterval((verdict?.minutes ?? 0) * 60))
         var state = GateChat.State.talking
@@ -771,7 +807,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
             days[Self.dayKey(now), default: DayStats()].blocked += 1
         }
         openChat(id, newVisit: count, now: now)
-        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), .gateWaiting]
+        return [id.hasPrefix(Self.sitePrefix) ? .closeFirefoxTab : .hideDesktop(id), count ? .showGate : .gateWaiting]
     }
 
     private func setSuspended(_ value: Bool) {
@@ -791,8 +827,10 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     private func tick() {
         let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0)!)
+        let list = settings.distractors
         let events = tickLogic(now: Date(), idleSeconds: idle, suspended: suspended)
         apply(events)
+        if settings.distractors != list { appChanged() }
         updatePillWindow()
     }
 
@@ -830,15 +868,14 @@ final class FocusFeature: ObservableObject, IslandFeature {
         let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
         frontBundle = bundle
         if bundle == Self.firefoxBundle {
-            startFirefoxPolling()
+            startFirefoxPolling() // род задаёт опрос вкладки
         } else {
             firefoxTimer?.invalidate()
             firefoxTimer = nil
             unknownSince = nil
             firefoxWarning = false
+            apply(setKind(classify(bundleID: bundle), now: Date()))
         }
-        let events = setKind(classify(bundleID: bundle), now: Date())
-        apply(events)
     }
 
     private func startFirefoxPolling() {
@@ -851,29 +888,18 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     private func pollFirefox() {
         guard frontBundle == Self.firefoxBundle else { return }
-        guard let url = Self.firefoxTabURL() else {
+        let url = Self.firefoxTabURL()
+        if url == nil {
             // Вкладку опознать не удалось (нет доступа, адресная строка в фокусе, дерево ещё не построено).
             if unknownSince == nil { unknownSince = Date() }
             firefoxWarning = !AXIsProcessTrusted()
                 || (unknownSince.map { Date().timeIntervalSince($0) > 3 } ?? false)
-            if kind != .unknown {
-                apply(setKind(.unknown, now: Date()))
-            }
-            return
-        }
-        unknownSince = nil
-        firefoxWarning = false
-        if let site = Self.blockedSite(forURL: url, enabled: Set(settings.blockedSites)) {
-            let target = Kind.distractor(Self.sitePrefix + site)
-            if kind != target {
-                apply(setKind(target, now: Date()))
-            }
         } else {
-            let newKind: Kind = settings.workApps.contains(Self.firefoxBundle) ? .work : .neutral
-            if kind != newKind {
-                apply(setKind(newKind, now: Date()))
-            }
+            unknownSince = nil
+            firefoxWarning = false
         }
+        let seen = firefoxKind(url: url)
+        if kind != seen { apply(setKind(seen, now: Date())) }
     }
 
     // MARK: - Применение событий
@@ -889,6 +915,9 @@ final class FocusFeature: ObservableObject, IslandFeature {
                 if settings.soundEnabled { NSSound(named: "Hero")?.play() }
             case .showStartPanel(let autoCollapse):
                 showIsland?(id, autoCollapse, Self.mousePoint())
+            case .showGate:
+                selectInIsland?(id) // на остальных экранах наведение тоже откроет разговор
+                showIsland?(id, Self.gateShowTime, Self.mousePoint())
             case .gateWaiting:
                 selectInIsland?(id)
             }
@@ -982,31 +1011,56 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     // MARK: - Настройки в UI
 
-    func setWorkApp(_ bundle: String, enabled: Bool) {
-        if enabled {
-            if !settings.workApps.contains(bundle) { settings.workApps.append(bundle) }
-        } else {
-            settings.workApps.removeAll { $0 == bundle }
-        }
-        appChanged()
+    /// Добавление действует сразу и отменяет отложенное удаление.
+    func addDistractor(_ target: String) {
+        settings.removals[target] = nil
+        if !settings.distractors.contains(target) { settings.distractors.append(target) }
+        if tickTimer != nil { appChanged() }
     }
 
-    func setDistractorApp(_ bundle: String, enabled: Bool) {
-        if enabled {
-            if !settings.distractorApps.contains(bundle) { settings.distractorApps.append(bundle) }
-        } else {
-            settings.distractorApps.removeAll { $0 == bundle }
-        }
-        appChanged()
+    /// false — это не адрес сайта.
+    func addSite(_ input: String) -> Bool {
+        guard let domain = Self.siteDomain(input) else { return false }
+        addDistractor(Self.sitePrefix + domain)
+        return true
     }
 
-    func setBlockedSite(_ site: String, enabled: Bool) {
-        if enabled {
-            if !settings.blockedSites.contains(site) { settings.blockedSites.append(site) }
-        } else {
-            settings.blockedSites.removeAll { $0 == site }
+    /// Убрать можно только с задержкой: до срока цель блокируется как раньше.
+    func removeDistractor(_ target: String, now: Date) {
+        guard settings.distractors.contains(target), settings.removals[target] == nil else { return }
+        settings.removals[target] = now.addingTimeInterval(Self.looseningDelay)
+    }
+
+    /// Отложенные изменения, чей час прошёл.
+    private func applyDue(now: Date) -> Bool {
+        let due = Set(settings.removals.filter { $0.value <= now }.keys)
+        let lower = settings.lowering.flatMap { $0.at <= now ? $0 : nil }
+        guard !due.isEmpty || lower != nil else { return false }
+        var new = settings
+        new.distractors.removeAll { due.contains($0) }
+        due.forEach { new.removals[$0] = nil }
+        if let lower {
+            new.strictness = lower.strictness
+            new.lowering = nil
         }
-        if frontBundle == Self.firefoxBundle { pollFirefox() }
+        settings = new
+        if case .distractor(let target) = kind, due.contains(target) { _ = setKind(.work, now: now) }
+        if let chat, due.contains(chat.target) { closeChat() }
+        return true
+    }
+
+    func setUserName(_ value: String) { settings.userName = value }
+    func setGoal(_ value: String) { settings.goal = value }
+    func setTone(_ value: String) { settings.tone = value }
+
+    /// Строже — сразу (и отменяет отложенное понижение), мягче — через час.
+    func setStrictness(_ value: Int, now: Date) {
+        if value >= settings.strictness {
+            settings.strictness = value
+            settings.lowering = nil
+        } else if settings.lowering?.strictness != value {
+            settings.lowering = .init(strictness: value, at: now.addingTimeInterval(Self.looseningDelay))
+        }
     }
 
     func setSoundEnabled(_ value: Bool) { settings.soundEnabled = value }
@@ -1022,18 +1076,21 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     // MARK: - Персистентность
 
-    func load() {
-        if let data = UserDefaults.standard.data(forKey: Self.settingsKey),
+    private func loadSettings() {
+        if let data = defaults.data(forKey: Self.settingsKey),
            let s = try? JSONDecoder().decode(Settings.self, from: data) {
             settings = Self.normalizedSettings(s)
         }
+    }
+
+    func load() {
+        loadSettings()
         if FileManager.default.fileExists(atPath: fileURL.path) {
             do {
                 let store = try JSONDecoder().decode(Store.self, from: Data(contentsOf: fileURL))
                 days = store.days
                 phase = store.session.phase
                 phaseStart = store.session.phaseStart
-                completed = store.session.completed
                 passes = store.session.passes
                 holds = store.session.holds
                 cooldownUntil = store.session.cooldownUntil
@@ -1053,7 +1110,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
     }
 
     /// Одноразовая миграция из pomodoro.json: дни — max по каждому дню (только если дни ещё не мигрировали
-    /// старой логикой, чтобы не откатывать ручные правки), сессия — фаза/старт/кругов текущего цикла.
+    /// старой логикой, чтобы не откатывать ручные правки), сессия — фаза и старт.
     func migrateLegacyPomodoroIfNeeded() {
         let daysKey = "focus.migratedPomodoro"
         let sessionKey = "focus.migratedPomodoroSession"
@@ -1076,7 +1133,6 @@ final class FocusFeature: ObservableObject, IslandFeature {
         if !sessionDone {
             phase = Phase(rawValue: legacy.session.phase) ?? .idle
             phaseStart = legacy.session.phaseStart
-            completed = legacy.session.completed
         }
         // Флаги — только после записи смерженного на диск: иначе крэш до первого сейва
         // навсегда теряет миграцию. При canSave=false (битый focus.json) флаги не ставим —
@@ -1096,7 +1152,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
     private func save() {
         guard canSave else { return }
         let session = Session(
-            phase: phase, phaseStart: phaseStart, completed: completed,
+            phase: phase, phaseStart: phaseStart,
             passes: passes, holds: holds, cooldownUntil: cooldownUntil,
             graceEndsAt: graceEndsAt, restEndsAt: restEndsAt)
         do {
@@ -1110,7 +1166,7 @@ final class FocusFeature: ObservableObject, IslandFeature {
 
     private func saveSettings() {
         if let data = try? JSONEncoder().encode(settings) {
-            UserDefaults.standard.set(data, forKey: Self.settingsKey)
+            defaults.set(data, forKey: Self.settingsKey)
         }
     }
 }
@@ -1120,21 +1176,21 @@ final class FocusFeature: ObservableObject, IslandFeature {
 @MainActor
 func focusSelfTest() {
     // Хост-матчинг заблокированных сайтов
-    let all: Set<String> = ["youtube", "linkedin", "whatsappWeb", "telegramWeb"]
-    func site(_ url: String) -> String? { FocusFeature.blockedSite(forURL: url, enabled: all) }
-    precondition(site("youtube.com/watch?v=x") == "youtube")
-    precondition(site("www.youtube.com/watch?v=x") == "youtube")
-    precondition(site("m.youtube.com/watch") == "youtube")
-    precondition(site("music.youtube.com/watch") == "youtube")
-    precondition(site("youtu.be/abc") == "youtube")
-    precondition(site("https://www.linkedin.com/feed/") == "linkedin")
-    precondition(site("web.whatsapp.com/") == "whatsappWeb")
-    precondition(site("web.telegram.org/k/") == "telegramWeb")
+    let all = ["youtube.com", "linkedin.com", "web.whatsapp.com", "web.telegram.org"]
+    func site(_ url: String) -> String? { FocusFeature.blockedSite(forURL: url, domains: all) }
+    precondition(site("youtube.com/watch?v=x") == "youtube.com")
+    precondition(site("www.youtube.com/watch?v=x") == "youtube.com")
+    precondition(site("m.youtube.com/watch") == "youtube.com")
+    precondition(site("music.youtube.com/watch") == "youtube.com")
+    precondition(site("youtu.be/abc") == "youtube.com")
+    precondition(site("https://www.linkedin.com/feed/") == "linkedin.com")
+    precondition(site("web.whatsapp.com/") == "web.whatsapp.com")
+    precondition(site("web.telegram.org/k/") == "web.telegram.org")
     precondition(site("www.google.com/search?q=youtube.com") == nil)
     precondition(site("notyoutube.com/watch") == nil)
     precondition(site("youtube.com.evil.com/watch") == nil)
     precondition(site("artificialanalysis.ai/models") == nil)
-    precondition(FocusFeature.blockedSite(forURL: "youtube.com/watch", enabled: ["linkedin"]) == nil)
+    precondition(FocusFeature.blockedSite(forURL: "youtube.com/watch", domains: ["linkedin.com"]) == nil)
     precondition(FocusFeature.Settings().overridePassSec == 60)
 
     // Серия дней
@@ -1153,7 +1209,7 @@ func focusSelfTest() {
             .appendingPathComponent("BigIsland-focus-selftest-\(Int.random(in: 0..<1_000_000)).json")
         let pomTmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("BigIsland-pomodoro-selftest-\(Int.random(in: 0..<1_000_000)).json")
-        let f = FocusFeature(fileURL: tmp, legacyPomodoroURL: pomTmp)
+        let f = FocusFeature(fileURL: tmp, legacyPomodoroURL: pomTmp, defaults: selftestDefaults())
         if prestartStudy {
             f.startStudy()
         }
@@ -1247,8 +1303,11 @@ func focusSelfTest() {
         t = t.addingTimeInterval(1)
         _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
         precondition(f.pendingStart)
-        _ = f.setKind(.neutral, now: t)
-        precondition(!f.pendingStart, "уход с work отменил pending")
+        _ = f.setKind(.unknown, now: t)
+        precondition(f.pendingStart, "неопознанная вкладка предложение не снимает")
+        _ = f.setKind(.distractor("ru.keepcoder.Telegram"), now: t)
+        precondition(!f.pendingStart, "уход в отвлекающее отменил pending")
+        precondition(f.classify(bundleID: "com.apple.dt.Xcode") == .work, "любое не отвлекающее — работа")
 
         _ = f.setKind(.work, now: t)
         t = t.addingTimeInterval(1)
@@ -1286,12 +1345,12 @@ func focusSelfTest() {
         try? FileManager.default.removeItem(at: tmp)
     }
 
-    // F: ручная учёба в нейтральном приложении начисляет только при свежем вводе; поверх отвлекающего — нет
+    // F: ручная учёба с неопознанной вкладкой начисляет только при свежем вводе; поверх отвлекающего — нет
     do {
         let (f, tmp) = make(prestartStudy: false)
         var t = t0
         f.startStudy()
-        _ = f.setKind(.neutral, now: t)
+        _ = f.setKind(.unknown, now: t)
         _ = f.tickLogic(now: t, idleSeconds: 999, suspended: false)
         _ = advance(f, &t, 60, idle: 999)
         precondition(f.today.deep == 0, "\(f.today)")
@@ -1303,6 +1362,24 @@ func focusSelfTest() {
         try? FileManager.default.removeItem(at: tmp)
     }
 
+    // M: кругов и длинного отдыха нет — учёба идёт до «Отдых», отдых всегда 10 минут
+    do {
+        let (f, tmp) = make(prestartStudy: false)
+        var t = t0
+        _ = f.setKind(.work, now: t)
+        _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
+        for _ in 0..<5 {
+            f.beginStudy(now: t)
+            _ = advance(f, &t, 3 * 3600)
+            precondition(f.phase == .study && f.target == nil && f.phaseClock == 3 * 3600, "\(f.phase) \(f.phaseClock)")
+            f.enterRest(now: t)
+            precondition(f.restEndsAt == t.addingTimeInterval(600))
+            _ = advance(f, &t, 600)
+            precondition(f.phase == .idle)
+        }
+        try? FileManager.default.removeItem(at: tmp)
+    }
+
     // G: миграция старой помодоро — дни max один раз, сессия переносится один раз
     do {
         let pomTmp = FileManager.default.temporaryDirectory
@@ -1311,7 +1388,7 @@ func focusSelfTest() {
         try! legacy.write(to: pomTmp, atomically: true, encoding: .utf8)
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("BigIsland-focus-migrate-\(Int.random(in: 0..<1_000_000)).json")
-        let f = FocusFeature(fileURL: tmp, legacyPomodoroURL: pomTmp)
+        let f = FocusFeature(fileURL: tmp, legacyPomodoroURL: pomTmp, defaults: selftestDefaults())
         let wasDays = UserDefaults.standard.bool(forKey: "focus.migratedPomodoro")
         let wasSession = UserDefaults.standard.bool(forKey: "focus.migratedPomodoroSession")
         UserDefaults.standard.removeObject(forKey: "focus.migratedPomodoro")
@@ -1320,26 +1397,26 @@ func focusSelfTest() {
         f.migrateLegacyPomodoroIfNeeded()
         precondition(f.days["2026-09-16"]?.deep == 3600, "\(f.days)")
         precondition(f.days["2026-09-17"]?.deep == 1800, "\(f.days)")
-        precondition(f.phase == .rest && f.completed == 2, "phase=\(f.phase) completed=\(f.completed)")
+        precondition(f.phase == .rest, "phase=\(f.phase)")
         // Смерженное реально записано на диск до флагов: свежий экземпляр читает его из focus.json.
-        let reloaded = FocusFeature(fileURL: tmp, legacyPomodoroURL: pomTmp)
+        let reloaded = FocusFeature(fileURL: tmp, legacyPomodoroURL: pomTmp, defaults: selftestDefaults())
         reloaded.load()
-        precondition(reloaded.days["2026-09-16"]?.deep == 3600 && reloaded.phase == .rest && reloaded.completed == 2,
-                     "reload: \(reloaded.days) phase=\(reloaded.phase) completed=\(reloaded.completed)")
+        precondition(reloaded.days["2026-09-16"]?.deep == 3600 && reloaded.phase == .rest,
+                     "reload: \(reloaded.days) phase=\(reloaded.phase)")
         f.setDeep(10, on: "2026-09-16")
         f.migrateLegacyPomodoroIfNeeded()
         precondition(f.days["2026-09-16"]?.deep == 10, "\(f.days)")
         // Комбинация daysDone=true/sessionDone=false: дни не мёржатся повторно, сессия переносится.
         let tmp3 = FileManager.default.temporaryDirectory
             .appendingPathComponent("BigIsland-focus-migrate3-\(Int.random(in: 0..<1_000_000)).json")
-        let f3 = FocusFeature(fileURL: tmp3, legacyPomodoroURL: pomTmp)
+        let f3 = FocusFeature(fileURL: tmp3, legacyPomodoroURL: pomTmp, defaults: selftestDefaults())
         UserDefaults.standard.set(true, forKey: "focus.migratedPomodoro")
         UserDefaults.standard.removeObject(forKey: "focus.migratedPomodoroSession")
         f3.setDeep(10, on: "2026-09-16")
         f3.migrateLegacyPomodoroIfNeeded()
         precondition(f3.days["2026-09-16"]?.deep == 10 && (f3.days["2026-09-17"]?.deep ?? 0) == 0,
                      "дни не должны перемерживаться: \(f3.days)")
-        precondition(f3.phase == .rest && f3.completed == 2, "phase=\(f3.phase) completed=\(f3.completed)")
+        precondition(f3.phase == .rest, "phase=\(f3.phase)")
         try? FileManager.default.removeItem(at: tmp3)
         if wasDays { UserDefaults.standard.set(true, forKey: "focus.migratedPomodoro") } else { UserDefaults.standard.removeObject(forKey: "focus.migratedPomodoro") }
         if wasSession { UserDefaults.standard.set(true, forKey: "focus.migratedPomodoroSession") } else { UserDefaults.standard.removeObject(forKey: "focus.migratedPomodoroSession") }
@@ -1435,35 +1512,29 @@ func focusSelfTest() {
 
     // L: старый focus.json без новых ключей читается с дефолтами; сохранённый overridePassSec 50 нормализуется в 60
     do {
-        let settingsKey = "focus.settings"
-        let savedSettings = UserDefaults.standard.data(forKey: settingsKey)
+        let d = selftestDefaults()
         let legacySettings = #"{"overrideHoldSec":5,"overridePassSec":50,"overrideCooldownSec":60,"deepTargetSec":18000,"soundEnabled":true,"workApps":["com.cmuxterm.app"],"distractorApps":[],"blockedSites":[]}"#
-        UserDefaults.standard.set(Data(legacySettings.utf8), forKey: settingsKey)
+        d.set(Data(legacySettings.utf8), forKey: "focus.settings")
         let tmpS = FileManager.default.temporaryDirectory
             .appendingPathComponent("BigIsland-focus-legacy-settings-\(Int.random(in: 0..<1_000_000)).json")
-        let fs = FocusFeature(fileURL: tmpS, legacyPomodoroURL: tmpS.appendingPathExtension("missing.json"))
+        let fs = FocusFeature(fileURL: tmpS, legacyPomodoroURL: tmpS.appendingPathExtension("missing.json"), defaults: d)
         precondition(fs.settings.overridePassSec == 60, "pass=\(fs.settings.overridePassSec)")
-        precondition(fs.settings.workApps == ["com.cmuxterm.app"] && fs.settings.deepTargetSec == 18000,
+        precondition(fs.settings.distractors.isEmpty && fs.settings.deepTargetSec == 18000,
                      "settings=\(fs.settings)")
-        if let savedSettings {
-            UserDefaults.standard.set(savedSettings, forKey: settingsKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: settingsKey)
-        }
 
         let wasDays = UserDefaults.standard.bool(forKey: "focus.migratedPomodoro")
         let wasSession = UserDefaults.standard.bool(forKey: "focus.migratedPomodoroSession")
         let tmpOld = FileManager.default.temporaryDirectory
             .appendingPathComponent("BigIsland-focus-legacy-store-\(Int.random(in: 0..<1_000_000)).json")
-        let oldJson = #"{"days":{"2026-09-17":{"deep":3600}},"session":{"overrideUntil":null}}"#
+        let oldJson = #"{"days":{"2026-09-17":{"deep":3600}},"session":{"overrideUntil":null,"completed":3}}"#
         try! oldJson.write(to: tmpOld, atomically: true, encoding: .utf8)
         let missingLegacy = FileManager.default.temporaryDirectory
             .appendingPathComponent("BigIsland-focus-legacy-missing-\(Int.random(in: 0..<1_000_000)).json")
-        let fo = FocusFeature(fileURL: tmpOld, legacyPomodoroURL: missingLegacy)
+        let fo = FocusFeature(fileURL: tmpOld, legacyPomodoroURL: missingLegacy, defaults: selftestDefaults())
         fo.load()
         precondition(fo.days["2026-09-17"]?.deep == 3600 && fo.days["2026-09-17"]?.social == 0,
                      "days=\(fo.days)")
-        precondition(fo.phase == .idle && fo.completed == 0, "phase=\(fo.phase) completed=\(fo.completed)")
+        precondition(fo.phase == .idle, "phase=\(fo.phase)")
         if wasDays { UserDefaults.standard.set(true, forKey: "focus.migratedPomodoro") } else { UserDefaults.standard.removeObject(forKey: "focus.migratedPomodoro") }
         if wasSession { UserDefaults.standard.set(true, forKey: "focus.migratedPomodoroSession") } else { UserDefaults.standard.removeObject(forKey: "focus.migratedPomodoroSession") }
         try? FileManager.default.removeItem(at: tmpOld)
@@ -1480,6 +1551,142 @@ func focusSelfTest() {
     }
 }
 
+// MARK: - Само-тесты списка отвлекающих и настроек
+
+/// Отдельный домен настроек: тесты не трогают настройки приложения. Каждый вызов — чистый лист.
+func selftestDefaults() -> UserDefaults {
+    let suite = "BigIsland-selftest"
+    UserDefaults.standard.removePersistentDomain(forName: suite)
+    return UserDefaults(suiteName: suite)!
+}
+
+@MainActor
+func focusListSelfTest() {
+    func temp() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("BigIsland-list-selftest-\(UUID().uuidString).json")
+    }
+    func make(_ defaults: UserDefaults) -> FocusFeature {
+        FocusFeature(fileURL: temp(), legacyPomodoroURL: temp(), defaults: defaults)
+    }
+    let t0 = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 17, hour: 10))!
+    let tg = "ru.keepcoder.Telegram"
+
+    // Старые два списка переезжают в один без потерь и добавок, остальные настройки на месте.
+    do {
+        let d = selftestDefaults()
+        d.set(Data(#"{"deepTargetSec":14400,"workApps":["md.obsidian"],"distractorApps":["ru.keepcoder.Telegram"],"blockedSites":["youtube","linkedin","whatsappWeb","telegramWeb"]}"#.utf8), forKey: "focus.settings")
+        let f = make(d)
+        precondition(f.settings.distractors == [tg, "site:youtube.com", "site:linkedin.com", "site:web.whatsapp.com", "site:web.telegram.org"],
+                     "\(f.settings.distractors)")
+        precondition(f.settings.deepTargetSec == 14400)
+        // Пустые списки остаются пустыми, а не становятся списком по умолчанию.
+        let e = selftestDefaults()
+        e.set(Data(#"{"distractorApps":[],"blockedSites":[]}"#.utf8), forKey: "focus.settings")
+        precondition(make(e).settings.distractors.isEmpty)
+    }
+
+    // Адрес сайта в любом виде — это домен; мусор не принимается.
+    do {
+        func domain(_ s: String) -> String? { FocusFeature.siteDomain(s) }
+        precondition(domain(" https://www.Reddit.com/r/swift?x=1 ") == "reddit.com")
+        precondition(domain("news.ycombinator.com") == "news.ycombinator.com")
+        precondition(domain("youtu.be/abc") == "youtube.com")
+        for bad in ["", "reddit", "два слова.com", "https://", ".com", "a..b"] { precondition(domain(bad) == nil, bad) }
+        precondition(FocusFeature.blockedSite(forURL: "old.reddit.com/r/x", domains: ["reddit.com"]) == "reddit.com")
+        precondition(FocusFeature.blockedSite(forURL: "youtu.be/abc", domains: ["youtube.com"]) == "youtube.com")
+        precondition(FocusFeature.blockedSite(forURL: "notreddit.com", domains: ["reddit.com"]) == nil)
+    }
+
+    // Своё приложение и свой сайт: добавляются сразу и блокируются; убрать — только через час.
+    do {
+        let d = selftestDefaults()
+        let f = make(d)
+        var t = t0
+        precondition(f.addSite("https://reddit.com/r/all") && !f.addSite("reddit"))
+        f.addDistractor("com.example.game")
+        precondition(f.settings.distractors.contains("site:reddit.com") && f.settings.distractors.contains("com.example.game"))
+        precondition(f.classify(bundleID: "com.example.game") == .distractor("com.example.game"))
+
+        f.removeDistractor("com.example.game", now: t)
+        precondition(f.settings.removals == ["com.example.game": t.addingTimeInterval(3600)])
+        // Повторное нажатие не отодвигает и не приближает срок.
+        f.removeDistractor("com.example.game", now: t.addingTimeInterval(1800))
+        precondition(f.settings.removals["com.example.game"] == t.addingTimeInterval(3600))
+
+        f.beginStudy(now: t)
+        _ = f.setKind(.distractor("com.example.game"), now: t)
+        _ = f.tickLogic(now: t.addingTimeInterval(3599), idleSeconds: 0, suspended: false)
+        precondition(f.classify(bundleID: "com.example.game") == .distractor("com.example.game"), "раньше часа ещё блокируется")
+        // Перезапуск не сбрасывает и не ускоряет удаление.
+        precondition(make(d).settings.removals == f.settings.removals)
+        t = t.addingTimeInterval(3600)
+        _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
+        precondition(!f.settings.distractors.contains("com.example.game") && f.settings.removals.isEmpty)
+        precondition(f.kind == .work && f.graceEndsAt == nil, "убранное перестаёт быть отвлекающим сразу: \(f.kind)")
+
+        // Добавить снова = отменить удаление.
+        f.removeDistractor("site:reddit.com", now: t)
+        f.addDistractor("site:reddit.com")
+        precondition(f.settings.removals.isEmpty && f.settings.distractors.filter { $0 == "site:reddit.com" }.count == 1)
+    }
+
+    // Firefox целиком в списке не отменяет сайты: Pass на Firefox не открывает заблокированный сайт.
+    do {
+        let f = make(selftestDefaults())
+        precondition(f.firefoxKind(url: "youtube.com/watch") == .distractor("site:youtube.com"))
+        precondition(f.firefoxKind(url: "example.com") == .work && f.firefoxKind(url: nil) == .unknown)
+        f.addDistractor(FocusFeature.firefoxBundle)
+        precondition(f.firefoxKind(url: "youtube.com/watch") == .distractor("site:youtube.com"))
+        precondition(f.firefoxKind(url: "example.com") == .distractor(FocusFeature.firefoxBundle))
+        precondition(f.firefoxKind(url: nil) == .distractor(FocusFeature.firefoxBundle))
+        // Экран блокировки — не работа: старт учёбы он не предлагает.
+        precondition(f.classify(bundleID: "com.apple.loginwindow") == .unknown)
+    }
+
+    // Настройки Gatekeeper уходят со следующей репликой; строже — сразу, мягче — через час.
+    do {
+        let d = selftestDefaults()
+        let f = make(d)
+        f.gateServer = { Gatekeeper.Server(url: URL(string: "https://example.invalid/api/check-in")!, secret: "s") }
+        var t = t0
+        func ask() -> [String: Any] {
+            f.beginStudy(now: t)
+            _ = f.setKind(.distractor(tg), now: t)
+            for _ in 0..<31 { t = t.addingTimeInterval(1); _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false) }
+            let request = f.chat?.state == .failed ? f.retry(now: t) : f.submit("по делу", now: t)
+            f.receive(nil, status: nil, for: f.chat!, now: t)
+            return try! JSONSerialization.jsonObject(with: request!.httpBody!) as! [String: Any]
+        }
+        var body = ask()
+        precondition(body["name"] as? String == "" && body["goal"] as? String == "" && body["personality"] as? String == "gentle"
+                     && body["strictness"] as? Int == 3, "\(body)")
+        f.setUserName("  Аян  ")
+        f.setGoal(String(repeating: "👍", count: 200))
+        f.setTone("witty")
+        f.setStrictness(5, now: t)
+        body = ask()
+        precondition(body["name"] as? String == "Аян" && (body["goal"] as? String)?.utf16.count == 200
+                     && body["personality"] as? String == "witty" && body["strictness"] as? Int == 5, "\(body)")
+
+        f.setStrictness(2, now: t)
+        precondition(f.settings.strictness == 5 && f.settings.lowering == .init(strictness: 2, at: t.addingTimeInterval(3600)))
+        // Тот же уровень ещё раз не отодвигает срок; выбрать текущий или выше — отмена.
+        f.setStrictness(2, now: t.addingTimeInterval(60))
+        precondition(f.settings.lowering?.at == t.addingTimeInterval(3600))
+        precondition(make(d).settings == f.settings, "настройки переживают перезапуск")
+        f.setStrictness(5, now: t)
+        precondition(f.settings.lowering == nil && f.settings.strictness == 5)
+        f.setStrictness(1, now: t)
+        _ = f.tickLogic(now: t.addingTimeInterval(3599), idleSeconds: 0, suspended: false)
+        precondition(f.settings.strictness == 5)
+        _ = f.tickLogic(now: t.addingTimeInterval(3600), idleSeconds: 0, suspended: false)
+        precondition(f.settings.strictness == 1 && f.settings.lowering == nil)
+        // Повышение поверх ожидающего понижения действует сразу и отменяет его.
+        f.setStrictness(4, now: t)
+        precondition(f.settings.strictness == 4)
+    }
+}
+
 func selfTest() {
     let env = "# ключи\nOTHER=1\nexport OPENROUTER_API_KEY=\"sk-test\"\n"
     precondition(OpenRouter.envValue("OPENROUTER_API_KEY", in: env) == "sk-test")
@@ -1487,6 +1694,7 @@ func selfTest() {
     MainActor.assumeIsolated { layoutSelfTest() }
     gesturesSelfTest()
     MainActor.assumeIsolated { focusSelfTest() }
+    MainActor.assumeIsolated { focusListSelfTest() }
     gatekeeperSelfTest()
     MainActor.assumeIsolated { gateFlowSelfTest() }
     chatSelfTest()

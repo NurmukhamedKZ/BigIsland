@@ -3,6 +3,10 @@ import SwiftUI
 struct FocusView: View {
     @ObservedObject var feature: FocusFeature
     @State private var showSettings = false
+    /// Выбор, про что спросить Gatekeeper.
+    @State private var asking = false
+    /// Разговор открыт кнопкой: поле ввода готово сразу, без второго клика.
+    @State private var typeNow = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -12,14 +16,17 @@ struct FocusView: View {
             }
             Group {
                 if feature.chatShown, feature.chat != nil {
-                    GateView(feature: feature)
+                    GateView(feature: feature, typeNow: typeNow)
+                        .card()
+                } else if asking {
+                    AskPicker(feature: feature, onPick: ask) { asking = false }
                         .card()
                 } else if showSettings {
                     SettingsScreen(feature: feature) { showSettings = false }
                         .card()
                 } else {
                     HStack(alignment: .top, spacing: 8) {
-                        TodayPanel(feature: feature) { showSettings = true }
+                        TodayPanel(feature: feature, onAsk: startAsk) { showSettings = true }
                             .card()
                             .frame(width: 276)
                         FocusCalendar(feature: feature)
@@ -30,6 +37,96 @@ struct FocusView: View {
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: feature.chatShown) { _, shown in
+            if shown { asking = false } else { typeNow = false }
+        }
+    }
+
+    /// Если выбирать не из чего, разговор открывается сразу.
+    private func startAsk() {
+        let targets = feature.settings.distractors
+        if targets.count == 1 { ask(targets[0]) } else { asking = true }
+    }
+
+    private func ask(_ target: String) {
+        asking = false
+        feature.ask(about: target, now: Date())
+        guard feature.chat?.state == .talking else { return }
+        NSApp.currentEvent?.window?.makeKey() // клик по кнопке уже был: клавиатуру можно забрать
+        typeNow = true
+    }
+}
+
+/// Значок и имя приложения или сайта из списка отвлекающих.
+private struct TargetLabel: View {
+    let target: String
+
+    var body: some View {
+        let app = target.hasPrefix(FocusFeature.sitePrefix) ? nil
+            : NSWorkspace.shared.urlForApplication(withBundleIdentifier: target)
+        TargetIcon(image: app.map { NSWorkspace.shared.icon(forFile: $0.path) })
+        Text(FocusFeature.targetName(target)).lineLimit(1)
+    }
+}
+
+/// Нет значка приложения — это сайт.
+private struct TargetIcon: View {
+    let image: NSImage?
+
+    var body: some View {
+        if let image {
+            Image(nsImage: image).resizable().frame(width: 16, height: 16)
+        } else {
+            Image(systemName: "globe").font(.system(size: 12)).frame(width: 16)
+        }
+    }
+}
+
+/// Строка списка: капсула с содержимым.
+private func item(@ViewBuilder _ content: () -> some View) -> some View {
+    HStack(spacing: 6, content: content)
+        .font(.system(size: 12)).tracking(-0.12)
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Capsule().fill(Theme.line))
+}
+
+// MARK: - Спросить Gatekeeper самому
+
+private struct AskPicker: View {
+    @ObservedObject var feature: FocusFeature
+    let onPick: (String) -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                        .padding(6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Закрыть")
+                Text("Что нужно открыть?")
+                    .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
+                    .foregroundStyle(Theme.text)
+                Spacer(minLength: 0)
+            }
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 5) {
+                    ForEach(feature.settings.distractors, id: \.self) { target in
+                        Button { onPick(target) } label: {
+                            item { TargetLabel(target: target); Spacer(minLength: 0) }
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+        }
     }
 }
 
@@ -55,7 +152,7 @@ private struct StartBanner: View {
     @ObservedObject var feature: FocusFeature
 
     var body: some View {
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "рабочее приложение"
+        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "приложение"
         HStack(spacing: 10) {
             Image(systemName: "play.circle.fill").font(.system(size: 17))
                 .foregroundStyle(Theme.accent)
@@ -79,6 +176,7 @@ private struct StartBanner: View {
 
 private struct TodayPanel: View {
     @ObservedObject var feature: FocusFeature
+    var onAsk: () -> Void
     var onSettings: () -> Void
 
     var body: some View {
@@ -147,11 +245,27 @@ private struct TodayPanel: View {
 
             Spacer(minLength: 0)
 
-            if !feature.pendingStart {
-                Text("блоков \(today.blocked) · пауз \(today.overrides)")
-                    .font(.system(size: 11)).tracking(-0.12)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(1)
+            HStack(spacing: 6) {
+                if !feature.pendingStart {
+                    Text("блоков \(today.blocked) · пауз \(today.overrides)")
+                        .font(.system(size: 11)).tracking(-0.12)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                // В отдыхе всё открыто, а с пустым списком спрашивать не о чем.
+                if feature.phase != .rest, !feature.settings.distractors.isEmpty {
+                    Button(action: onAsk) {
+                        Label("Спросить", systemImage: "bubble.left.fill")
+                            .font(.system(size: 11, weight: .semibold)).tracking(-0.12)
+                            .foregroundStyle(Theme.text)
+                            .fixedSize()
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .overlay(Capsule().strokeBorder(Theme.press, lineWidth: 1))
+                    }
+                    .buttonStyle(PressStyle())
+                    .help("Спросить Gatekeeper, не дожидаясь блокировки")
+                }
             }
         }
         .frame(maxHeight: .infinity, alignment: .leading)
@@ -167,13 +281,12 @@ private struct TodayPanel: View {
         switch feature.kind {
         case .distractor: return (feature.graceEndsAt != nil ? "Отвлечение · скоро блок" : "Заблокировано", Theme.muted)
         case .unknown: return ("Firefox · вкладка не видна", Theme.muted)
-        case .work, .neutral:
+        case .work:
             switch feature.phase {
             case .idle: return ("Не начато", Theme.muted)
             case .rest: return ("Отдых", Theme.muted)
             case .study:
                 if feature.hidIdle > 120 { return ("Пауза · нет ввода", Theme.muted) }
-                if feature.kind == .neutral { return ("Пауза · другое приложение", Theme.muted) }
                 return ("Идёт глубокая работа", Theme.accent)
             }
         }
@@ -201,10 +314,12 @@ private struct PomodoroStrip: View {
                             .font(.system(size: 22, weight: .light, design: .monospaced)).tracking(-1)
                                 .lineLimit(1).minimumScaleFactor(0.7)
                             .foregroundStyle(phase == .idle ? Theme.faint : Theme.text)
-                        Text(caption)
-                            .font(.system(size: 11)).tracking(-0.12)
-                            .foregroundStyle(Theme.faint)
-                            .fixedSize()
+                        if phase == .rest {
+                            Text("осталось")
+                                .font(.system(size: 11)).tracking(-0.12)
+                                .foregroundStyle(Theme.faint)
+                                .fixedSize()
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -216,29 +331,20 @@ private struct PomodoroStrip: View {
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 if phase != .idle {
-                    Button(action: feature.resetCycle) {
-                        Image(systemName: "arrow.counterclockwise").font(.system(size: 12))
+                    Button(action: feature.endSession) {
+                        Image(systemName: "stop.fill").font(.system(size: 12))
                             .foregroundStyle(Theme.muted)
                             .frame(width: 24, height: 24)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
-                    .help("Сбросить цикл")
-                    .accessibilityLabel("Сбросить цикл")
+                    .help("Закончить сессию")
+                    .accessibilityLabel("Закончить сессию")
                 }
             }
-            if phase != .idle {
+            if phase == .rest {
                 ProgressBar(value: feature.phaseProgress, height: 3)
             }
-        }
-    }
-
-    /// Подпись к часам сессии: цель или «осталось» (в отдыхе часы считают вниз, как верхняя плашка).
-    private var caption: String {
-        switch feature.phase {
-        case .idle: "цель \(Int(FocusFeature.studyTarget / 60)) мин"
-        case .study: "/ \(clock(FocusFeature.studyTarget))"
-        case .rest: "осталось"
         }
     }
 }
@@ -476,14 +582,22 @@ private struct FocusCalendar: View {
 // MARK: - Настройки
 
 private struct SettingsScreen: View {
+    private enum Page: String, CaseIterable { case blocking = "Блокировка", gate = "Gatekeeper", general = "Общее" }
+    private enum Field: Hashable { case site, name, goal, deepTarget }
+
     @ObservedObject var feature: FocusFeature
     var onBack: () -> Void
+    @State private var page = Page.blocking
+    /// Вместо списка показаны запущенные приложения.
+    @State private var picking = false
+    @State private var site = ""
+    @State private var badSite = false
     @State private var targetText = ""
-    @FocusState private var targetFocused: Bool
+    @FocusState private var focus: Field?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.accent)
@@ -496,51 +610,155 @@ private struct SettingsScreen: View {
                     .font(.system(size: 17, weight: .semibold)).tracking(-0.374)
                     .foregroundStyle(Theme.text)
                 Spacer(minLength: 0)
-                Text("применяются сразу")
-                    .font(.system(size: 11)).tracking(-0.12)
-                    .foregroundStyle(Theme.faint)
+                ForEach(Page.allCases, id: \.self) { p in
+                    chip(p.rawValue, on: page == p) { page = p }
+                }
             }
-            .padding(.bottom, 2)
-            HStack(spacing: 6) {
-                label("Считать работой")
-                chip("cmux", on: feature.settings.workApps.contains("com.cmuxterm.app")) { on in feature.setWorkApp("com.cmuxterm.app", enabled: on) }
-                chip("Obsidian", on: feature.settings.workApps.contains("md.obsidian")) { on in feature.setWorkApp("md.obsidian", enabled: on) }
-                chip("Claude Duet", on: feature.settings.workApps.contains("com.anthropic.aibo.macOS")) { on in feature.setWorkApp("com.anthropic.aibo.macOS", enabled: on) }
-                chip("Firefox", on: feature.settings.workApps.contains(FocusFeature.firefoxBundle)) { on in feature.setWorkApp(FocusFeature.firefoxBundle, enabled: on) }
+            switch page {
+            case .blocking: blocking
+            case .gate: gate
+            case .general: general
             }
-            HStack(spacing: 6) {
-                label("Блокировать")
-                chip("Telegram", on: feature.settings.distractorApps.contains("ru.keepcoder.Telegram")) { on in feature.setDistractorApp("ru.keepcoder.Telegram", enabled: on) }
-                chip("WhatsApp", on: feature.settings.distractorApps.contains("net.whatsapp.WhatsApp")) { on in feature.setDistractorApp("net.whatsapp.WhatsApp", enabled: on) }
-                chip("YouTube", on: feature.settings.blockedSites.contains("youtube")) { on in feature.setBlockedSite("youtube", enabled: on) }
-                chip("LinkedIn", on: feature.settings.blockedSites.contains("linkedin")) { on in feature.setBlockedSite("linkedin", enabled: on) }
-                chip("WA web", on: feature.settings.blockedSites.contains("whatsappWeb")) { on in feature.setBlockedSite("whatsappWeb", enabled: on) }
-                chip("TG web", on: feature.settings.blockedSites.contains("telegramWeb")) { on in feature.setBlockedSite("telegramWeb", enabled: on) }
+        }
+        .onAppear { targetText = String(Int(feature.settings.deepTargetSec / 60)) }
+        // Значение не должно теряться, если закрыть остров, не нажав Enter.
+        .onChange(of: focus) { old, _ in if old == .deepTarget { commitTarget() } }
+        .onDisappear(perform: commitTarget)
+    }
+
+    // MARK: Блокировка
+
+    @ViewBuilder
+    private var blocking: some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: picking ? 4 : 2), spacing: 5) {
+                if picking {
+                    ForEach(runningApps, id: \.id) { app in
+                        Button {
+                            feature.addDistractor(app.id)
+                            picking = false
+                        } label: {
+                            item { TargetIcon(image: app.icon); Text(app.name).lineLimit(1); Spacer(minLength: 0) }
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                } else {
+                    ForEach(feature.settings.distractors, id: \.self) { row($0) }
+                }
             }
-            HStack(spacing: 6) {
-                label("Цель")
-                field($targetText, title: "мин в день")
-                chip(feature.settings.soundEnabled ? "Звук" : "Без звука",
-                     icon: feature.settings.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                     on: feature.settings.soundEnabled) { on in feature.setSoundEnabled(on) }
+        }
+        .scrollIndicators(.never)
+        .frame(maxHeight: .infinity)
+
+        HStack(spacing: 6) {
+            chip(picking ? "Отмена" : "Приложение", icon: picking ? "xmark" : "plus", on: picking) { picking.toggle() }
+            input("Адрес сайта, например reddit.com", text: $site, field: .site)
+                .onSubmit(addSite)
+                .onChange(of: site) { badSite = false }
+            chip("Добавить сайт", icon: "plus", on: false, action: addSite)
+        }
+        note(badSite ? "Это не адрес сайта. Пример: reddit.com" : picking
+             ? "Выбери из запущенных приложений"
+             : "Добавляется сразу. Убрать можно только через час, до этого блокируется. Сайты блокируются в Firefox.")
+    }
+
+    private var runningApps: [(id: String, name: String, icon: NSImage?)] {
+        var seen = Set<String>()
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app in app.bundleIdentifier.map { (id: $0, name: app.localizedName ?? $0, icon: app.icon) } }
+            .filter { !feature.settings.distractors.contains($0.id) && seen.insert($0.id).inserted }
+            .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+    }
+
+    private func row(_ target: String) -> some View {
+        item {
+            TargetLabel(target: target)
+            Spacer(minLength: 0)
+            if let removal = feature.settings.removals[target] {
+                Text("уберётся через \(countdown(removal.timeIntervalSince(feature.tickNow)))")
+                    .monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
+                textButton("Оставить") { feature.addDistractor(target) }
+            } else {
+                textButton("Убрать") { feature.removeDistractor(target, now: Date()) }
+                    .help("Пропадёт из списка через час")
+            }
+        }
+    }
+
+    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11, weight: .semibold)).tracking(-0.12)
+                .foregroundStyle(Theme.accent).fixedSize()
+                .padding(.horizontal, 4)
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func addSite() {
+        if feature.addSite(site) { site = "" } else { badSite = !site.isEmpty }
+    }
+
+    // MARK: Gatekeeper
+
+    @ViewBuilder
+    private var gate: some View {
+        let settings = feature.settings
+        HStack(spacing: 6) {
+            label("Твоё имя")
+            input("Как к тебе обращаться", text: Binding(get: { feature.settings.userName }, set: { feature.setUserName($0) }),
+                  field: .name)
+        }
+        HStack(spacing: 6) {
+            label("Цель")
+            input("Ради чего ты это блокируешь", text: Binding(get: { feature.settings.goal }, set: { feature.setGoal($0) }),
+                  field: .goal)
+        }
+        HStack(spacing: 6) {
+            label("Тон")
+            ForEach(Gatekeeper.tones, id: \.id) { tone in
+                chip(tone.name, on: settings.tone == tone.id) { feature.setTone(tone.id) }
+            }
+        }
+        HStack(spacing: 6) {
+            label("Строгость")
+            ForEach(1...5, id: \.self) { level in
+                chip("\(level)", on: settings.strictness == level) { feature.setStrictness(level, now: Date()) }
+            }
+            if let lowering = settings.lowering {
+                Text("станет \(lowering.strictness) через \(countdown(lowering.at.timeIntervalSince(feature.tickNow)))")
+                    .font(.system(size: 12)).tracking(-0.12).monospacedDigit()
+                    .foregroundStyle(Theme.muted)
+                textButton("Отменить") { feature.setStrictness(settings.strictness, now: Date()) }
+            }
+        }
+        note("1 почти всегда пускает, 5 только по срочному. Строже можно сразу, мягче только через час. "
+             + "Изменения действуют со следующей реплики.")
+    }
+
+    // MARK: Общее
+
+    @ViewBuilder
+    private var general: some View {
+        HStack(spacing: 6) {
+            label("Цель дня")
+            input("300", text: $targetText, field: .deepTarget, width: 56)
+                .onSubmit(commitTarget)
+            note("минут")
+            chip(feature.settings.soundEnabled ? "Звук" : "Без звука",
+                 icon: feature.settings.soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                 on: feature.settings.soundEnabled) { feature.setSoundEnabled(!feature.settings.soundEnabled) }
+        }
+        Spacer(minLength: 0)
+        // Необратимое действие — отдельно от обычных настроек.
+        Rectangle().fill(Theme.line).frame(height: 1)
+        HStack(spacing: 8) {
+            label("Выход")
+            HoldButton(title: "Удерживай 10 с — выйти из BigIsland", icon: "power", holdSeconds: 10, enabled: true, small: true) {
+                feature.quitApp()
             }
             Spacer(minLength: 0)
-            // Необратимое действие — отдельно от обычных настроек.
-            Rectangle().fill(Theme.line).frame(height: 1)
-            HStack(spacing: 8) {
-                label("Выход")
-                HoldButton(title: "Удерживай 10 с — выйти из BigIsland", icon: "power", holdSeconds: 10, enabled: true, small: true) {
-                    feature.quitApp()
-                }
-                Spacer(minLength: 0)
-            }
         }
-        .onAppear {
-            targetText = String(Int(feature.settings.deepTargetSec / 60))
-        }
-        // Значение не должно теряться, если закрыть остров, не нажав Enter.
-        .onChange(of: targetFocused) { _, focused in if !focused { commitTarget() } }
-        .onDisappear(perform: commitTarget)
     }
 
     private func commitTarget() {
@@ -550,16 +768,23 @@ private struct SettingsScreen: View {
         targetText = String(Int(feature.settings.deepTargetSec / 60))
     }
 
+    // MARK: Мелочи
+
     private func label(_ text: String) -> some View {
         Text(text).font(.system(size: 11, weight: .semibold)).tracking(-0.12)
             .foregroundStyle(Theme.faint)
+            .frame(width: 64, alignment: .leading)
     }
 
-    private func chip(_ title: String, icon: String? = nil, on: Bool, action: @escaping (Bool) -> Void) -> some View {
-        Button { action(!on) } label: {
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 11)).tracking(-0.12)
+            .foregroundStyle(Theme.faint)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func chip(_ title: String, icon: String? = nil, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 10))
                 if let icon { Image(systemName: icon).font(.system(size: 10)) }
                 Text(title).font(.system(size: 12)).tracking(-0.12).lineLimit(1)
             }
@@ -573,25 +798,21 @@ private struct SettingsScreen: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func field(_ text: Binding<String>, title: String) -> some View {
-        HStack(spacing: 5) {
-            TextField("", text: text)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                .multilineTextAlignment(.trailing)
-                .frame(width: 34)
-                .focused($targetFocused)
-                .onSubmit(commitTarget)
-            Text(title).font(.system(size: 11)).tracking(-0.12).foregroundStyle(Theme.faint)
-        }
-        .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
-        // Вся плашка — зона клика, а не только 34 pt поля.
-        .contentShape(Rectangle())
-        .onTapGesture {
-            NSApp.currentEvent?.window?.makeKey() // иначе клавиатура не дойдёт до панели
-            targetFocused = true
-        }
+    private func input(_ placeholder: String, text: Binding<String>, field: Field, width: CGFloat? = nil) -> some View {
+        TextField(placeholder, text: text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12)).tracking(-0.12)
+            .focused($focus, equals: field)
+            .padding(.horizontal, 9)
+            .frame(width: width)
+            .frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(Theme.line))
+            // Вся плашка — зона клика, а не только строка текста.
+            .contentShape(Rectangle())
+            .onTapGesture {
+                NSApp.currentEvent?.window?.makeKey() // иначе клавиатура не дойдёт до панели
+                focus = field
+            }
     }
 }
 

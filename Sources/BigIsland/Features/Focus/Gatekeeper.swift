@@ -16,7 +16,7 @@ struct GateChat: Equatable {
     }
 
     let id = UUID()
-    /// Bundle id приложения или "site:youtube".
+    /// Bundle id приложения или "site:youtube.com".
     let target: String
     let name: String
     var messages: [Message]
@@ -43,6 +43,18 @@ enum Gatekeeper {
         let secret: String
     }
 
+    /// Настройки из панели «Фокуса».
+    struct Profile {
+        var name = "", goal = "", personality = "gentle"
+        var strictness = 3
+    }
+
+    /// Тоны, которые знает сервер, и их названия на экране.
+    static let tones: [(id: String, name: String)] = [
+        ("gentle", "Мягкий"), ("direct", "Прямой"), ("witty", "Шутливый"),
+        ("encouraging", "Ободряющий"), ("reflective", "Вдумчивый"), ("skeptical", "Скептичный"),
+    ]
+
     struct Verdict: Decodable, Equatable {
         let reply: String
         let decision: String
@@ -60,16 +72,15 @@ enum Gatekeeper {
         return Server(url: url, secret: secret)
     }
 
-    static func request(_ server: Server, _ chat: GateChat, today: [CheckIn], now: Date,
+    static func request(_ server: Server, _ chat: GateChat, profile: Profile = .init(), today: [CheckIn], now: Date,
                         calendar: Calendar = .current) -> URLRequest {
         struct Past: Encodable {
             let time, decision: String
             let minutes: Int
         }
         struct Body: Encodable {
-            // Имя, цель, тон и строгость станут настройками в #3.
-            var name = "", goal = "", personality = "gentle"
-            var strictness = 3
+            let name, goal, personality: String
+            let strictness: Int
             let app, localTime: String
             let messages: [GateChat.Message]
             let today: [Past]
@@ -85,6 +96,8 @@ enum Gatekeeper {
             return clipped
         }
         let body = Body(
+            name: clip(profile.name, 40), goal: clip(profile.goal, 200),
+            personality: profile.personality, strictness: profile.strictness,
             app: clip(chat.name, 60), localTime: clock(now),
             messages: chat.messages.suffix(12).map { .init(role: $0.role, content: clip($0.content, 500)) },
             today: today.suffix(20).map { Past(time: clock($0.at), decision: $0.decision, minutes: $0.minutes) })
@@ -161,7 +174,7 @@ func gateFlowSelfTest() {
         FileManager.default.temporaryDirectory.appendingPathComponent("BigIsland-gate-selftest-\(UUID().uuidString).json")
     }
     func make(_ url: URL? = nil) -> FocusFeature {
-        let f = FocusFeature(fileURL: url ?? temp(), legacyPomodoroURL: temp())
+        let f = FocusFeature(fileURL: url ?? temp(), legacyPomodoroURL: temp(), defaults: selftestDefaults())
         f.gateServer = { Gatekeeper.Server(url: URL(string: "https://example.invalid/api/check-in")!, secret: "s") }
         return f
     }
@@ -192,8 +205,10 @@ func gateFlowSelfTest() {
         let f = make()
         var t = t0
         let events = blocked(f, &t, tg)
-        // Остров не раскрывается: только спрятать и приготовить вкладку к наведению.
-        precondition(events == [.hideDesktop(tg), .gateWaiting], "\(events)")
+        // Спрятать и один раз показать разговор; повторы той же блокировки остров не держат.
+        precondition(events == [.hideDesktop(tg), .showGate], "\(events)")
+        let repeated = advance(f, &t, 3)
+        precondition(repeated.contains(.hideDesktop(tg)) && !repeated.contains(.showGate), "\(repeated)")
         precondition(f.chatShown && f.chat?.target == tg && f.chat?.name == "Telegram" && f.chat?.state == .talking)
         _ = f.setKind(.work, now: t)
         answer(f, "pass", 10, t)
@@ -214,6 +229,52 @@ func gateFlowSelfTest() {
         precondition(expiry == [.expirySound] && f.passes.isEmpty, "\(expiry) \(f.passes)")
         let again = advance(f, &t, 30)
         precondition(again.contains(.hideDesktop(tg)) && f.chat?.state == .talking && f.chat?.messages.count == 1, "\(again)")
+    }
+
+    // Pass на одно не отменяет разговор про другое: прямо из открытого WhatsApp в Telegram
+    // (и когда общие 30 с ещё целы, и когда уже истрачены).
+    for spent in [false, true] {
+        let f = make()
+        var t = t0
+        if spent {
+            _ = blocked(f, &t, wa)
+        } else {
+            f.beginStudy(now: t)
+            _ = f.tickLogic(now: t, idleSeconds: 0, suspended: false)
+            f.ask(about: wa, now: t)
+        }
+        _ = f.setKind(.work, now: t)
+        answer(f, "pass", 10, t)
+        _ = f.setKind(.distractor(wa), now: t)
+        _ = advance(f, &t, 5)
+        _ = f.setKind(.distractor(tg), now: t)
+        let events = advance(f, &t, 30)
+        precondition(events.contains(.hideDesktop(tg)) && events.contains(.showGate), "\(events)")
+        precondition(f.chatShown && f.chat?.target == tg && f.chat?.state == .talking && f.chat?.messages.count == 1,
+                     "разговор про Telegram: \(String(describing: f.chat))")
+    }
+
+    // Спросить самому, без блокировки: тот же разговор с Pass и Hold.
+    do {
+        let f = make()
+        let t = t0
+        f.ask(about: tg, now: t)
+        precondition(f.chatShown && f.chat?.target == tg && f.chat?.state == .talking && f.today.blocked == 0)
+        answer(f, "pass", 10, t)
+        precondition(f.passes == [tg: t.addingTimeInterval(600)])
+        // Уже открытое показывает остаток, а не спрашивает заново; закрытое — Hold.
+        f.dismissChat()
+        f.ask(about: wa, now: t)
+        answer(f, "hold", 5, t)
+        f.ask(about: tg, now: t)
+        precondition(f.chat?.target == tg && f.chat?.state == .passed)
+        f.ask(about: wa, now: t)
+        precondition(f.chat?.target == wa && f.chat?.state == .held)
+        // В отдыхе всё и так открыто: спрашивать не о чем.
+        f.beginStudy(now: t)
+        f.enterRest(now: t)
+        f.ask(about: tg, now: t)
+        precondition(f.chat == nil && !f.chatShown)
     }
 
     // Переключение на открытое приложение не восстанавливает 30 с у закрытого.
@@ -248,13 +309,13 @@ func gateFlowSelfTest() {
     do {
         let f = make()
         var t = t0
-        _ = blocked(f, &t, "site:youtube")
+        _ = blocked(f, &t, "site:youtube.com")
         answer(f, "hold", 5, t)
         _ = f.setKind(.work, now: t)
-        _ = f.setKind(.distractor("site:youtube"), now: t)
+        _ = f.setKind(.distractor("site:youtube.com"), now: t)
         _ = advance(f, &t, 3)
         let before = f.today.blocked
-        _ = f.setKind(.distractor("site:linkedin"), now: t)
+        _ = f.setKind(.distractor("site:linkedin.com"), now: t)
         _ = advance(f, &t, 3)
         precondition(f.today.blocked == before + 1, "\(before) \(f.today.blocked)")
     }
@@ -273,6 +334,19 @@ func gateFlowSelfTest() {
         precondition(f.holds == [tg: t.addingTimeInterval(300)], "\(f.holds)")
         precondition(f.chat?.target == wa && f.chat?.state == .talking && f.chat?.messages.count == 1)
         precondition(f.today.checkIns.map(\.decision) == ["hold"])
+    }
+
+    // A → B → A, пока ответ про A в пути: он действует, но в новый разговор об A не ложится.
+    do {
+        let f = make()
+        let t = t0
+        f.ask(about: tg, now: t)
+        _ = f.submit("по делу", now: t)
+        let sent = f.chat!
+        f.ask(about: wa, now: t)
+        f.ask(about: tg, now: t)
+        f.receive(Data(#"{"reply":"Нет","decision":"hold","minutes":5}"#.utf8), status: 200, for: sent, now: t)
+        precondition(f.isHeld(tg, now: t) && f.chat?.messages.count == 1 && f.chat?.state == .talking)
     }
 
     // Сервер молчал: при следующем заходе вопрос задаётся заново, удержания без попытки нет.
@@ -357,17 +431,17 @@ func gateFlowSelfTest() {
         precondition(f.chat == nil && f.passes.isEmpty)
         _ = f.setKind(.distractor(tg), now: t)
         let rest = advance(f, &t, 120)
-        precondition(!rest.contains(.gateWaiting) && !rest.contains(.hideDesktop(tg)) && f.chat == nil, "\(rest)")
+        precondition(!rest.contains(.showGate) && !rest.contains(.gateWaiting) && !rest.contains(.hideDesktop(tg)) && f.chat == nil, "\(rest)")
     }
 
     // Сайты: вкладка закрывается, Pass на YouTube не открывает LinkedIn.
     do {
         let f = make()
         var t = t0
-        let events = blocked(f, &t, "site:youtube")
+        let events = blocked(f, &t, "site:youtube.com")
         precondition(events.contains(.closeFirefoxTab) && f.chat?.name == "YouTube", "\(events)")
         answer(f, "pass", 5, t)
-        _ = f.setKind(.distractor("site:linkedin"), now: t)
+        _ = f.setKind(.distractor("site:linkedin.com"), now: t)
         let other = advance(f, &t, 30)
         precondition(other.contains(.closeFirefoxTab) && f.chat?.name == "LinkedIn", "\(other)")
     }
