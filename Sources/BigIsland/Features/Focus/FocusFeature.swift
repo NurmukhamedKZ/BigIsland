@@ -423,14 +423,25 @@ final class FocusFeature: ObservableObject, IslandFeature {
         save()
     }
 
+    /// Сигнал фазы: 50 мин учёбы или конец отдыха. Счёт учёбы идёт дальше, фаза сама не меняется.
+    nonisolated static func alarm(for phase: Phase) -> (after: TimeInterval, sound: String)? {
+        switch phase {
+        case .study: (50 * 60, "Blow")
+        case .rest: (restTarget, "Hero")
+        case .idle: nil
+        }
+    }
+
     private func scheduleAlarm() {
         alarm?.invalidate()
         alarm = nil
-        guard let target else { return }
-        let fire = phaseStart.addingTimeInterval(target)
+        guard let signal = Self.alarm(for: phase) else { return }
+        let fire = phaseStart.addingTimeInterval(signal.after)
         if fire > Date() {
-            let timer = Timer(fire: fire, interval: 0, repeats: false) { _ in
-                NSSound(named: "Hero")?.play()
+            let timer = Timer(fire: fire, interval: 0, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if self?.settings.soundEnabled == true { NSSound(named: signal.sound)?.play() }
+                }
             }
             RunLoop.main.add(timer, forMode: .common)
             alarm = timer
@@ -1699,5 +1710,8 @@ func selfTest() {
     MainActor.assumeIsolated { gateFlowSelfTest() }
     chatSelfTest()
     mathSelfTest()
+    precondition(FocusFeature.alarm(for: .study)! == (50 * 60, "Blow"))
+    precondition(FocusFeature.alarm(for: .rest)! == (10 * 60, "Hero"))
+    precondition(FocusFeature.alarm(for: .idle) == nil)
     print("selftest ok")
 }
